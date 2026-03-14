@@ -6,9 +6,10 @@ import { appliances } from "@/data/mockData";
 import { useForecast24h } from "@/hooks/useForecast24h";
 import {
   optimizeScheduleTasks,
+  forecastDateRange,
   type OptimizedTaskResult,
   type SchedulableTask,
-  type TimeWindowOption,
+  type ActiveHoursFilter,
 } from "@/lib/scheduleOptimizer";
 import {
   Select,
@@ -18,10 +19,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+// Helper: converts a 24-h integer (0–23) to a readable 12-h label like "8:00 AM"
+function hourLabel(h: number): string {
+  if (h === 0) return "12:00 AM";
+  if (h === 12) return "12:00 PM";
+  return h < 12 ? `${h}:00 AM` : `${h - 12}:00 PM`;
+}
+
 export default function Schedule() {
   const [selected, setSelected] = useState<SchedulableTask[]>([]);
-  const [timeWindow, setTimeWindow] = useState<TimeWindowOption>("12");
   const [results, setResults] = useState<OptimizedTaskResult[] | null>(null);
+
+  // Active hours: the user's waking window — defaults to 7 AM–11 PM.
+  // The optimizer will only consider forecast slots that start within this range.
+  const [activeHours, setActiveHours] = useState<ActiveHoursFilter>({
+    startHour: 7,
+    endHour: 23,
+  });
 
   const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h("TOU");
 
@@ -34,11 +48,20 @@ export default function Schedule() {
     setResults(null);
   };
 
+  const updateActiveHours = (patch: Partial<ActiveHoursFilter>) => {
+    setActiveHours((prev) => ({ ...prev, ...patch }));
+    setResults(null); // clear stale recommendations whenever the window changes
+  };
+
   const optimize = () => {
     const points = forecastData?.points ?? [];
-    const optimized = optimizeScheduleTasks(points, selected, timeWindow);
+    // Always use the full 24-hour forecast; active hours constrain which slots are valid
+    const optimized = optimizeScheduleTasks(points, selected, "24", activeHours);
     setResults(optimized);
   };
+
+  // Build hour options for the dropdowns (0–23)
+  const hourOptions = Array.from({ length: 24 }, (_, i) => i);
 
   return (
     <div className="space-y-6">
@@ -87,18 +110,71 @@ export default function Schedule() {
             </div>
           )}
 
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">Optimize within:</span>
-            <Select value={timeWindow} onValueChange={(value) => setTimeWindow(value as TimeWindowOption)}>
-              <SelectTrigger className="w-[180px] border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="12">Next 12 hours</SelectItem>
-                <SelectItem value="24">Next 24 hours</SelectItem>
-                <SelectItem value="tomorrow">Tomorrow</SelectItem>
-              </SelectContent>
-            </Select>
+          {/* ── Active hours selector ── */}
+          <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Available hours</p>
+              <p className="text-xs text-muted-foreground">
+                Only consider time slots you're awake and able to run appliances.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">From</span>
+                <Select
+                  value={String(activeHours.startHour)}
+                  onValueChange={(v) => updateActiveHours({ startHour: Number(v) })}
+                >
+                  <SelectTrigger className="w-[130px] border-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {hourOptions
+                      .filter((h) => h < activeHours.endHour) // can't start at or after end
+                      .map((h) => (
+                        <SelectItem key={h} value={String(h)}>
+                          {hourLabel(h)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Until</span>
+                <Select
+                  value={String(activeHours.endHour)}
+                  onValueChange={(v) => updateActiveHours({ endHour: Number(v) })}
+                >
+                  <SelectTrigger className="w-[130px] border-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {hourOptions
+                      .filter((h) => h > activeHours.startHour) // can't end at or before start
+                      .map((h) => (
+                        <SelectItem key={h} value={String(h)}>
+                          {hourLabel(h)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <span className="text-xs text-muted-foreground">
+                {activeHours.endHour - activeHours.startHour} hr window
+              </span>
+            </div>
+
+            {/* Show exactly which calendar slots will be searched */}
+            {forecastData && (
+              <p className="text-xs text-muted-foreground border-t border-border/50 pt-2">
+                🕐 Searching slots:{" "}
+                <span className="font-medium text-foreground">
+                  {forecastDateRange(forecastData.points, activeHours)}
+                </span>
+              </p>
+            )}
           </div>
 
           <Button
