@@ -3,7 +3,7 @@ routes/predict.py
 ~~~~~~~~~~~~~~~~~
 FastAPI router exposing two prediction endpoints:
 
-  GET  /predict/now   — live weather + current timestamp → carbon prediction
+  GET  /predict/now   — live weather + current UTC timestamp → 1h & 24h-ahead carbon forecasts
   POST /predict       — optional body with timestamp, temperature, wind_speed
 """
 
@@ -54,7 +54,10 @@ async def _run_prediction(
     summary="Live carbon intensity prediction",
     description=(
         "Fetches real-time weather from Open-Meteo and the current IESO fuel "
-        "mix, then returns a carbon-intensity prediction for the current UTC hour."
+        "mix, then returns carbon-intensity forecasts anchored at the current UTC "
+        "timestamp (see `timestamp` in the response): `carbon_intensity_1h` is the "
+        "forecast 1 hour ahead, and `carbon_intensity_24h` is the forecast 24 hours "
+        "ahead, both relative to that timestamp."
     ),
 )
 async def predict_now() -> PredictionResponse:
@@ -68,7 +71,10 @@ async def predict_now() -> PredictionResponse:
     summary="Carbon intensity prediction with optional overrides",
     description=(
         "Accepts an optional timestamp, temperature, and wind_speed. "
-        "Any omitted fields are filled with live values automatically."
+        "Any omitted fields are filled with live values automatically. The "
+        "timestamp (provided or defaulted to current UTC) is the anchor for the "
+        "returned forecasts: `carbon_intensity_1h` (1 hour ahead) and "
+        "`carbon_intensity_24h` (24 hours ahead)."
     ),
 )
 async def predict(body: PredictionRequest) -> PredictionResponse:
