@@ -63,9 +63,9 @@ def _tou_period(ts_local: datetime) -> _PeriodResult:
     # - Summer (May-Oct): On 7-11, Mid 11-17, On 17-19
     is_summer = 5 <= ts_local.month <= 10
 
-    if _is_holiday_or_weekend(ts_local):
-        next_midnight = (ts_local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        return _PeriodResult("off_peak", next_midnight)
+    # if _is_holiday_or_weekend(ts_local):
+    #     next_midnight = (ts_local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    #     return _PeriodResult("off_peak", next_midnight)
 
     if hour >= 19 or hour < 7:
         next_change = ts_local.replace(hour=7, minute=0, second=0, microsecond=0)
