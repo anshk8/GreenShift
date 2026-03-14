@@ -27,6 +27,8 @@ _MODEL_PATH = (
 _model = None
 
 
+# Loads the model file into memory one time when the app starts.
+# Used by backend/main.py in the FastAPI lifespan startup hook.
 def load_model() -> None:
     """Load the model from disk into the module-level singleton.
 
@@ -50,6 +52,8 @@ def load_model() -> None:
     logger.info("Model loaded successfully: %s", type(_model).__name__)
 
 
+# Returns the already-loaded model so prediction code can use it.
+# Used by backend/main.py (/health) and services/carbon_service.py (predict).
 def get_model():
     """Return the loaded model singleton.
 

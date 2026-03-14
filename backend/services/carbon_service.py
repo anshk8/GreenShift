@@ -32,6 +32,8 @@ EMISSION_FACTORS: dict[str, float] = {
 }
 
 
+# Pulls raw fuel mix history from IESO.
+# Used only inside this file by predict_carbon() as the first data step.
 def _fetch_fuel_mix_sync() -> pd.DataFrame:
     """Fetch the last 9 days of IESO fuel-mix data (blocking).
 
@@ -53,6 +55,8 @@ def _fetch_fuel_mix_sync() -> pd.DataFrame:
 
 
 
+# Converts each fuel-mix row into a carbon intensity number.
+# Used by predict_carbon() to build the 168-hour history needed for features.
 def _compute_carbon_intensity(df: pd.DataFrame) -> list[float]:
     """Return a list of per-row carbon intensity values (gCO₂/kWh).
 
@@ -102,6 +106,8 @@ def _compute_carbon_intensity(df: pd.DataFrame) -> list[float]:
     return intensities[-168:]
 
 
+# Turns a numeric carbon value into a user-facing message.
+# Used by predict_carbon() before returning API data.
 def _get_recommendation(carbon: float) -> str:
     """Map a carbon intensity value to a human-readable recommendation."""
     if carbon < 50:
@@ -111,6 +117,8 @@ def _get_recommendation(carbon: float) -> str:
     return "🔴 High carbon — delay charging if possible"
 
 
+# Main prediction service function.
+# Used by backend/routes/predict.py to power GET /predict/now and POST /predict.
 async def predict_carbon(
     timestamp: datetime,
     temperature: float,
@@ -125,7 +133,7 @@ async def predict_carbon(
 
     Returns:
         A dict with keys ``predicted_carbon`` (float, gCO₂/kWh) and
-        ``recommendation`` (str).
+        ``recommendation`` (str), and ``horizon`` (str).
 
     Raises:
         ValueError: If the IESO API returns insufficient historical data.
@@ -152,4 +160,5 @@ async def predict_carbon(
     return {
         "predicted_carbon": predicted_carbon,
         "recommendation": recommendation,
+        "horizon": "24h",
     }
