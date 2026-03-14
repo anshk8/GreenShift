@@ -3,6 +3,10 @@ services/feature_builder.py
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Transforms raw inputs into the exact feature vector expected by the GridShift
 ML model, preserving the column name and order the model was trained on.
+
+The trained model expects exactly 14 features in exactly the right order.
+This module transforms a raw timestamp and weather values into that feature
+vector. Without this, you can't feed live data into the model.
 """
 
 from __future__ import annotations
@@ -13,10 +17,6 @@ from datetime import datetime
 import holidays
 import pandas as pd
 
-'''
-The trained model expects exactly 14 features in exactly the right order. This file transforms a raw timestamp + weather values into that feature vector. Without this, you can't feed live data into the model.
-
-'''
 def build_features(
     timestamp: datetime,
     temperature: float,
