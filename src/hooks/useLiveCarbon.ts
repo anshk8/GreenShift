@@ -4,7 +4,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { getLiveCarbonNow, type LiveCarbonResponse } from "../api/endpoints/carbon";
+import { getLivePredictionNow, type LiveCarbonResponse } from "../api/endpoints/carbon";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -19,7 +19,7 @@ interface UseLiveCarbonResult {
 export function useLiveCarbon(): UseLiveCarbonResult {
   const query = useQuery<LiveCarbonResponse, Error>({
     queryKey: ["live-carbon-now"],
-    queryFn: getLiveCarbonNow,
+    queryFn: getLivePredictionNow,
     refetchInterval: POLL_INTERVAL_MS,
     refetchOnWindowFocus: false,
   });
