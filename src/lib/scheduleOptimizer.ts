@@ -47,11 +47,12 @@ import {
 //    two tasks from being scheduled at the same time.
 //
 // 5. COMPUTE SAVINGS
-//    We compare against a practical baseline: the earliest feasible start
+//    We compare against a practical baseline: the worst feasible window
 //    in the user's selected window.
-//    savings = cost(earliest) − cost(best)  and  co2(earliest) − co2(best)
+//    savings = cost(worst) − cost(best)  and  co2(worst) − co2(best)
 //    This avoids misleading "0 savings" cases for long tasks where the
-//    best window still overlaps a dirty hour.
+//    best window still overlaps a dirty hour, and highlights how bad the
+//    worst option would have been.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // An appliance task the user has selected to schedule
@@ -68,9 +69,9 @@ export interface OptimizedTaskResult {
   runAt: string; // Toronto-local time label, e.g. "3:00 PM"
   carbon: number; // avg gCO₂/kWh for the chosen window
   price: number; // avg ¢/kWh for the chosen window
-  savingsDollars: number; // cost saved vs earliest feasible start slot
-  co2SavingsGrams: number; // carbon saved vs earliest feasible start slot (g CO₂)
-  baselineRunAt: string; // earliest feasible start used as comparison baseline
+  savingsDollars: number; // cost saved vs worst feasible slot within the user's window
+  co2SavingsGrams: number; // carbon saved vs worst feasible slot within the user's window (g CO₂)
+  baselineRunAt: string; // worst feasible slot used as comparison baseline
   hasAlternativeWindow: boolean; // false when only one feasible window exists
   roast: string;
 }
