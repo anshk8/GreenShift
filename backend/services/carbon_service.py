@@ -131,7 +131,7 @@ async def predict_carbon(
         ValueError: If the IESO API returns insufficient historical data.
         RuntimeError: If the model has not been loaded yet.
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
 
     # Offload the blocking gridstatus network call to a thread pool
     fuel_df = await loop.run_in_executor(None, _fetch_fuel_mix_sync)
