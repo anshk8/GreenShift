@@ -74,6 +74,17 @@ async def predict_next_24h(
             detail="Invalid tier_level. Must be 1 or 2.",
         )
 
+    # Validate optional start_local_date format at the route layer so that
+    # bad client input is surfaced as a 4xx instead of being mapped to 5xx.
+    if start_local_date is not None:
+        try:
+            datetime.strptime(start_local_date, "%Y-%m-%d")
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid start_local_date. Expected format YYYY-MM-DD.",
+            ) from exc
+
     try:
         return await build_next_24h_forecast(
             plan=plan,
