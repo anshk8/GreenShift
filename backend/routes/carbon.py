@@ -101,7 +101,7 @@ def _get_recommendation(carbon: float) -> str:
 )
 async def carbon_now() -> LiveCarbonResponse:
     try:
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         intensity, interval_ts = await loop.run_in_executor(None, _fetch_latest_sync)
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
