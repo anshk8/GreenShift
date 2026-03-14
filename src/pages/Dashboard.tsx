@@ -118,6 +118,13 @@ export default function Dashboard() {
     ? Math.round((Date.now() - lastUpdated.getTime()) / 60000)
     : null;
 
+  const PLAN_LABELS: Record<PricePlan, string> = {
+    TOU: "Time-of-Use",
+    ULO: "Ultra-Low Overnight",
+    TIERED: "Tiered",
+  };
+  const planLabel = PLAN_LABELS[selectedPlan];
+
   const priceBadgeVariant = priceData?.current_period.includes("ON")
     ? "dirty"
     : priceData?.current_period.includes("OFF") || priceData?.current_period.includes("ULTRA")
@@ -185,7 +192,7 @@ export default function Dashboard() {
                 <p className="text-4xl font-bold text-foreground">{priceData?.current_price_cents_per_kwh.toFixed(1)}¢</p>
                 <p className="text-sm text-muted-foreground">/kWh</p>
                 <Badge variant={priceBadgeVariant as any} className="mt-2">{priceData?.current_period ?? "-"}</Badge>
-                <p className="text-xs text-muted-foreground mt-2">Ontario Energy Board · Time-of-Use</p>
+                <p className="text-xs text-muted-foreground mt-2">Ontario Energy Board · {planLabel}</p>
               </>
             )}
           </CardContent>
