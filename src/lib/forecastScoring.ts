@@ -76,9 +76,8 @@ export function buildScoredWindows(
     }, 0) / block.length;
 
     const startLabel = formatHourLabel(block[0].timestamp, timeZone, true);
-    const endDate = new Date(block[block.length - 1].timestamp);
-    endDate.setHours(endDate.getHours() + 1);
-    const endLabel = endDate.toLocaleTimeString("en-US", {
+    const endMs = new Date(block[block.length - 1].timestamp).getTime() + (60 * 60 * 1000);
+    const endLabel = new Date(endMs).toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
