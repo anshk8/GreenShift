@@ -3,7 +3,7 @@
  * Polls GET /carbon/now every 5 minutes and exposes loading / error state.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getLiveCarbonNow, type LiveCarbonResponse } from "../api/endpoints/carbon";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -17,31 +17,20 @@ interface UseLiveCarbonResult {
 }
 
 export function useLiveCarbon(): UseLiveCarbonResult {
-  const [data, setData] = useState<LiveCarbonResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const query = useQuery<LiveCarbonResponse, Error>({
+    queryKey: ["live-carbon-now"],
+    queryFn: getLiveCarbonNow,
+    refetchInterval: POLL_INTERVAL_MS,
+    refetchOnWindowFocus: false,
+  });
 
-  const fetch = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await getLiveCarbonNow();
-      setData(result);
-      setLastUpdated(new Date());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch carbon data");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Initial fetch + polling
-  useEffect(() => {
-    fetch();
-    const interval = setInterval(fetch, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [fetch]);
-
-  return { data, loading, error, lastUpdated, refresh: fetch };
+  return {
+    data: query.data ?? null,
+    loading: query.isLoading || query.isFetching,
+    error: query.error?.message ?? null,
+    lastUpdated: query.dataUpdatedAt ? new Date(query.dataUpdatedAt) : null,
+    refresh: () => {
+      void query.refetch();
+    },
+  };
 }
