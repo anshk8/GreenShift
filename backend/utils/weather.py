@@ -167,6 +167,7 @@ async def get_hourly_weather_forecast(
             "timezone": "UTC",
             "start_date": archive_start,
             "end_date": archive_end,
+            "wind_speed_unit": "ms",
         }
         url = OPEN_METEO_ARCHIVE_URL
     else:
@@ -176,6 +177,7 @@ async def get_hourly_weather_forecast(
             "hourly": "temperature_2m,wind_speed_10m",
             "timezone": "UTC",
             "forecast_days": forecast_days,
+            "wind_speed_unit": "ms",
         }
         url = OPEN_METEO_URL
 
