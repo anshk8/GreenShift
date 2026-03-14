@@ -18,20 +18,11 @@ import gridstatus
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from backend.services.carbon_service import EMISSION_FACTORS
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Carbon"])
-
-EMISSION_FACTORS: dict[str, float] = {
-    "Nuclear": 12,
-    "Gas": 490,
-    "Hydro": 24,
-    "Wind": 11,
-    "Solar": 48,
-    "Biofuel": 230,
-    "Other": 200,
-}
 
 
 class LiveCarbonResponse(BaseModel):
