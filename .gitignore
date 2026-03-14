@@ -23,4 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .venv
+.venvBackend
 .ipynb_checkpoints
+__pycache__
