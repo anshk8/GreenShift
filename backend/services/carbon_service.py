@@ -47,8 +47,8 @@ def _fetch_fuel_mix_sync() -> pd.DataFrame:
     start = datetime.now(timezone.utc) - timedelta(days=9)
     end   = datetime.now(timezone.utc)
     return ieso.get_fuel_mix(
-        start.strftime("%b %-d, %Y"),
-        end=end.strftime("%b %-d, %Y")
+        start,
+        end=end,
     )
 
 
