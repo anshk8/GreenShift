@@ -3,6 +3,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { appliances } from "@/data/mockData";
+import { useForecast24h } from "@/hooks/useForecast24h";
+import {
+  optimizeScheduleTasks,
+  type OptimizedTaskResult,
+  type SchedulableTask,
+  type TimeWindowOption,
+} from "@/lib/scheduleOptimizer";
 import {
   Select,
   SelectContent,
@@ -11,33 +18,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-interface SelectedTask {
-  emoji: string;
-  name: string;
-  duration: number;
-}
-
-interface OptimizedResult {
-  task: SelectedTask;
-  runAt: string;
-  carbon: number;
-  price: number;
-  savings: string;
-  co2Savings: string;
-  roast: string;
-}
-
-const scheduleRoasts = [
-  "If you ran this at 6 PM instead, a glacier would shed a single tear.",
-  "Running this now saves more carbon than convincing your neighbor to stop idling their truck.",
-  "This time slot is greener than a kale smoothie at a yoga retreat.",
-  "You just saved the planet. Well, a tiny bit. But still.",
-];
-
 export default function Schedule() {
-  const [selected, setSelected] = useState<SelectedTask[]>([]);
-  const [timeWindow, setTimeWindow] = useState("12");
-  const [results, setResults] = useState<OptimizedResult[] | null>(null);
+  const [selected, setSelected] = useState<SchedulableTask[]>([]);
+  const [timeWindow, setTimeWindow] = useState<TimeWindowOption>("12");
+  const [results, setResults] = useState<OptimizedTaskResult[] | null>(null);
+
+  const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h("TOU");
 
   const toggleAppliance = (app: typeof appliances[0]) => {
     if (selected.find((s) => s.name === app.name)) {
@@ -49,15 +35,8 @@ export default function Schedule() {
   };
 
   const optimize = () => {
-    const optimized: OptimizedResult[] = selected.map((task, i) => ({
-      task,
-      runAt: `${(14 + i * 2) % 24 === 0 ? 12 : (14 + i * 2) % 24 > 12 ? (14 + i * 2) % 24 - 12 : (14 + i * 2) % 24}:00 ${(14 + i * 2) % 24 >= 12 ? "PM" : "AM"}`,
-      carbon: 25 + Math.round(Math.random() * 15),
-      price: 8 + Math.round(Math.random() * 4 * 10) / 10,
-      savings: `$${(0.2 + Math.random() * 0.5).toFixed(2)}`,
-      co2Savings: `${(0.3 + Math.random() * 1.5).toFixed(1)} kg`,
-      roast: scheduleRoasts[i % scheduleRoasts.length],
-    }));
+    const points = forecastData?.points ?? [];
+    const optimized = optimizeScheduleTasks(points, selected, timeWindow);
     setResults(optimized);
   };
 
@@ -110,7 +89,7 @@ export default function Schedule() {
 
           <div className="flex items-center gap-4">
             <span className="text-sm text-muted-foreground">Optimize within:</span>
-            <Select value={timeWindow} onValueChange={setTimeWindow}>
+            <Select value={timeWindow} onValueChange={(value) => setTimeWindow(value as TimeWindowOption)}>
               <SelectTrigger className="w-[180px] border-border">
                 <SelectValue />
               </SelectTrigger>
@@ -127,10 +106,16 @@ export default function Schedule() {
             size="lg"
             className="w-full h-14 rounded-2xl text-lg"
             onClick={optimize}
-            disabled={selected.length === 0}
+            disabled={selected.length === 0 || !forecastData || !!forecastError}
           >
             ⚡ Find My GreenShift
           </Button>
+
+          {forecastLoading && <p className="text-xs text-muted-foreground">Loading live forecast data...</p>}
+          {forecastError && <p className="text-xs text-destructive">{forecastError}</p>}
+          {!forecastError && forecastData && (
+            <p className="text-xs text-muted-foreground">Using live 24-hour forecast (TOU plan) for optimization.</p>
+          )}
         </CardContent>
       </Card>
 
@@ -163,7 +148,7 @@ export default function Schedule() {
                 </div>
 
                 <p className="text-sm text-primary mt-3">
-                  Saves {r.savings} and {r.co2Savings} CO₂ vs worst time
+                  Saves ${r.savingsDollars.toFixed(2)} and {r.co2SavingsKg.toFixed(2)} kg CO₂ vs worst available slot
                 </p>
                 <p className="text-xs italic text-muted-foreground mt-1">{r.roast}</p>
 
