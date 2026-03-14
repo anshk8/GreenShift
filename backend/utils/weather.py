@@ -23,11 +23,6 @@ DEFAULT_LAT = 43.6548
 DEFAULT_LON = -79.3884
 
 
-def _parse_open_meteo_hour(ts: str) -> datetime:
-    # Open-Meteo hourly timestamps are UTC in "YYYY-MM-DDTHH:MM" format.
-    return datetime.fromisoformat(ts).replace(tzinfo=timezone.utc)
-
-
 async def get_current_weather(
     lat: float = DEFAULT_LAT,
     lon: float = DEFAULT_LON,
