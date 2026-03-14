@@ -7,7 +7,7 @@ Service-layer logic for Ontario residential electricity plan pricing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import holidays
