@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import GridHealthBanner from "@/components/GridHealthBanner";
 import AIRoastBanner from "@/components/AIRoastBanner";
 import { hourlyData, fuelMix, weeklyCarbon } from "@/data/mockData";
+import { useLiveCarbon } from "@/hooks/useLiveCarbon";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, AreaChart, Area, ReferenceLine,
@@ -34,6 +35,16 @@ const CustomBarTooltip = ({ active, payload, label }: any) => {
 const weekAvg = Math.round(weeklyCarbon.reduce((s, d) => s + d.carbon, 0) / weeklyCarbon.length);
 
 export default function Dashboard() {
+  const { data: liveData, loading: liveLoading, error: liveError, lastUpdated, refresh } = useLiveCarbon();
+
+  const carbon = liveData?.carbon_intensity ?? null;
+  const badgeVariant = carbon === null ? "moderate" : carbon < 50 ? "clean" : carbon < 100 ? "moderate" : "dirty";
+  const badgeLabel = carbon === null ? "—" : carbon < 50 ? "CLEAN" : carbon < 100 ? "MODERATE" : "HIGH";
+
+  const minutesAgo = lastUpdated
+    ? Math.round((Date.now() - lastUpdated.getTime()) / 60000)
+    : null;
+
   return (
     <div className="space-y-6">
       <GridHealthBanner status="moderate" />
@@ -45,15 +56,35 @@ export default function Dashboard() {
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Right Now</span>
               <span className="flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-moderate animate-live-pulse" />
+                <span className={`w-2 h-2 rounded-full ${liveLoading ? "bg-muted" : "bg-moderate animate-live-pulse"}`} />
                 <span className="text-[10px] font-bold text-moderate">LIVE</span>
               </span>
             </div>
-            <p className="text-4xl font-bold text-foreground">83.8</p>
-            <p className="text-sm text-muted-foreground">gCO₂/kWh</p>
-            <Badge variant="moderate" className="mt-2">MODERATE</Badge>
-            <p className="text-xs text-muted-foreground mt-2">Updated 2 min ago · refreshes in 5 min</p>
-            <p className="text-xs text-muted-foreground">Ontario Grid Carbon Intensity</p>
+
+            {liveLoading && !liveData ? (
+              <div className="animate-pulse space-y-2 mt-1">
+                <div className="h-10 w-28 bg-muted rounded" />
+                <div className="h-4 w-20 bg-muted rounded" />
+              </div>
+            ) : liveError ? (
+              <div className="space-y-1 mt-1">
+                <p className="text-sm text-destructive">{liveError}</p>
+                <button onClick={refresh} className="text-xs text-primary underline">Retry</button>
+              </div>
+            ) : (
+              <>
+                <p className="text-4xl font-bold text-foreground">{carbon == null ? "—" : carbon.toFixed(1)}</p>
+                <p className="text-sm text-muted-foreground">gCO₂/kWh</p>
+                <Badge variant={badgeVariant} className="mt-2">{badgeLabel}</Badge>
+                <p className="text-xs text-muted-foreground mt-2">
+                  {minutesAgo !== null ? `Updated ${minutesAgo}m ago · ` : ""}refreshes every 5 min
+                </p>
+                <p className="text-xs text-muted-foreground">Ontario Grid Carbon Intensity</p>
+                {liveData?.recommendation && (
+                  <p className="text-xs mt-2 font-medium">{liveData.recommendation}</p>
+                )}
+              </>
+            )}
           </CardContent>
         </Card>
 

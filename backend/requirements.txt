@@ -1,0 +1,21 @@
+# ── Data & ML ─────────────────────────────────────────────
+gridstatus
+pandas==2.2.3
+numpy==1.26.4
+scikit-learn==1.6.1
+xgboost==2.1.4
+shap==0.46.0
+joblib==1.4.2
+
+# ── Feature Engineering ───────────────────────────────────
+holidays
+python-dotenv==1.0.1
+
+# ── API ───────────────────────────────────────────────────
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.7.1
+
+# ── HTTP (weather + grid fetching) ────────────────────────
+httpx==0.27.0
+requests
