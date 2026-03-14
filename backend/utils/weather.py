@@ -120,8 +120,25 @@ async def get_hourly_weather_forecast(
 
     cache_age = time.monotonic() - _weather_forecast_cache_time
     if _weather_forecast_cache is not None and cache_age < _WEATHER_FORECAST_TTL:
-        logger.debug("Returning cached weather forecast (%.0fs old)", cache_age)
-        return _weather_forecast_cache[:hours]
+        cached = _weather_forecast_cache
+        try:
+            cached_lat = cached["lat"]
+            cached_lon = cached["lon"]
+            cached_start = cached["start_utc"]
+            cached_hours = cached["hours"]
+            cached_data = cached["data"]
+        except (TypeError, KeyError):
+            cached_data = None
+        else:
+            if (
+                cached_data is not None
+                and cached_lat == lat
+                and cached_lon == lon
+                and cached_start == start_utc
+                and cached_hours >= hours
+            ):
+                logger.debug("Returning cached weather forecast (%.0fs old)", cache_age)
+                return cached_data[:hours]
 
     params: dict[str, Any] = {
         "latitude": lat,
@@ -158,7 +175,13 @@ async def get_hourly_weather_forecast(
             }
         )
 
-    _weather_forecast_cache = result
+    _weather_forecast_cache = {
+        "lat": lat,
+        "lon": lon,
+        "start_utc": start_utc,
+        "hours": len(result),
+        "data": result,
+    }
     _weather_forecast_cache_time = time.monotonic()
     return result
 
