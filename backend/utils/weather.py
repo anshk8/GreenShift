@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -86,6 +87,103 @@ async def get_current_weather(
     )
 
     return {"temperature": temperature, "wind_speed": wind_speed}
+
+
+# ---------- weather forecast cache (15-minute TTL) ----------
+_weather_forecast_cache: list[dict[str, float | datetime]] | None = None
+_weather_forecast_cache_time: float = 0.0
+_WEATHER_FORECAST_TTL = 15 * 60  # seconds
+
+
+async def get_hourly_weather_forecast(
+    hours: int = 24,
+    start_utc: datetime | None = None,
+    lat: float = DEFAULT_LAT,
+    lon: float = DEFAULT_LON,
+) -> list[dict[str, float | datetime]]:
+    """Return hourly weather values for the next N UTC hours.
+
+    Args:
+        hours: Number of hourly points to return.
+        start_utc: First hour to return. Defaults to next whole UTC hour.
+        lat: Latitude. Defaults to Toronto.
+        lon: Longitude. Defaults to Toronto.
+    """
+    global _weather_forecast_cache, _weather_forecast_cache_time
+
+    if hours <= 0:
+        raise ValueError("hours must be > 0")
+
+    if start_utc is None:
+        now = datetime.now(timezone.utc)
+        start_utc = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+
+    cache_age = time.monotonic() - _weather_forecast_cache_time
+    if _weather_forecast_cache is not None and cache_age < _WEATHER_FORECAST_TTL:
+        cached = _weather_forecast_cache
+        try:
+            cached_lat = cached["lat"]
+            cached_lon = cached["lon"]
+            cached_start = cached["start_utc"]
+            cached_hours = cached["hours"]
+            cached_data = cached["data"]
+        except (TypeError, KeyError):
+            cached_data = None
+        else:
+            if (
+                cached_data is not None
+                and cached_lat == lat
+                and cached_lon == lon
+                and cached_start == start_utc
+                and cached_hours >= hours
+            ):
+                logger.debug("Returning cached weather forecast (%.0fs old)", cache_age)
+                return cached_data[:hours]
+
+    params: dict[str, Any] = {
+        "latitude": lat,
+        "longitude": lon,
+        "hourly": "temperature_2m,wind_speed_10m",
+        "timezone": "UTC",
+        "forecast_days": 2,
+    }
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        response = await client.get(OPEN_METEO_URL, params=params)
+        response.raise_for_status()
+        data = response.json()
+
+    hourly = data.get("hourly", {})
+    times: list[str] = hourly.get("time", [])
+    temperatures: list[float] = hourly.get("temperature_2m", [])
+    wind_speeds: list[float] = hourly.get("wind_speed_10m", [])
+
+    time_to_idx = {t: i for i, t in enumerate(times)}
+    result: list[dict[str, float | datetime]] = []
+
+    for offset in range(hours):
+        ts = start_utc + timedelta(hours=offset)
+        key = ts.strftime("%Y-%m-%dT%H:00")
+        if key not in time_to_idx:
+            raise ValueError(f"Missing weather forecast for UTC hour {key}")
+        idx = time_to_idx[key]
+        result.append(
+            {
+                "timestamp": ts,
+                "temperature": float(temperatures[idx]),
+                "wind_speed": float(wind_speeds[idx]),
+            }
+        )
+
+    _weather_forecast_cache = {
+        "lat": lat,
+        "lon": lon,
+        "start_utc": start_utc,
+        "hours": len(result),
+        "data": result,
+    }
+    _weather_forecast_cache_time = time.monotonic()
+    return result
 
 async def main():
     try:

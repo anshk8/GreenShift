@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from routes.price import router as price_router
 from routes.predict import router as predict_router
 from services.model_loader import load_model, get_model
 
@@ -27,6 +28,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://localhost:3000",
         "http://localhost:8080",
+         "http://localhost:8081",
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -37,6 +39,7 @@ from routes.carbon import router as carbon_router
 
 app.include_router(predict_router, prefix="/api")
 app.include_router(carbon_router, prefix="/api")
+app.include_router(price_router, prefix="/api")
 
 
 @app.get("/health")

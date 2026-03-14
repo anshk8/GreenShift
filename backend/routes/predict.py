@@ -3,17 +3,20 @@ routes/predict.py
 ~~~~~~~~~~~~~~~~~
 FastAPI router exposing two prediction endpoints:
 
-    GET  /predict/now   — live weather + current UTC timestamp → 24h-ahead carbon forecast
-  POST /predict       — optional body with timestamp, temperature, wind_speed
+    GET  /predict/now       — live weather + current UTC timestamp → single 24h-ahead forecast
+    GET  /predict/next-24h  — hourly forecast series for next 24 hours
+    POST /predict           — optional body with timestamp, temperature, wind_speed
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
+from schemas.forecast import Forecast24hResponse
 from schemas.prediction import PredictionRequest, PredictionResponse
+from services.forecast_service import build_next_24h_forecast
 from services.prediction_service import build_prediction_response
 
 router = APIRouter(tags=["Predictions"])
@@ -33,6 +36,42 @@ async def predict_now() -> PredictionResponse:
     timestamp = datetime.now(timezone.utc)
     try:
         return await build_prediction_response(timestamp, None, None)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get(
+    "/predict/next-24h",
+    response_model=Forecast24hResponse,
+    summary="24-hour carbon + price forecast series",
+    description=(
+        "Returns 24 hourly ML forecast points for Ontario grid carbon intensity, "
+        "plus estimated OEB plan-based price for each hour."
+    ),
+)
+async def predict_next_24h(
+    plan: str = Query(default="TOU", description="One of: TOU, ULO, TIERED"),
+    tier_level: int = Query(default=1, description="Used only for TIERED plan (1 or 2)."),
+) -> Forecast24hResponse:
+    # Validate client inputs at the route layer so that invalid plan/tier_level
+    # are treated as client errors (4xx) rather than mapped to 5xx.
+    allowed_plans = {"TOU", "ULO", "TIERED"}
+    if plan not in allowed_plans:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid plan. Must be one of: TOU, ULO, TIERED.",
+        )
+
+    if tier_level not in (1, 2):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid tier_level. Must be 1 or 2.",
+        )
+
+    try:
+        return await build_next_24h_forecast(plan=plan, tier_level=tier_level)
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except RuntimeError as exc:
