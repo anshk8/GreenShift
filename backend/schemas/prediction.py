@@ -17,7 +17,7 @@ class PredictionRequest(BaseModel):
     )
     wind_speed: Optional[float] = Field(
         default=None,
-        description="Wind speed in km/h.",
+        description="Wind speed in m/s.",
     )
 
     model_config = {
@@ -26,7 +26,7 @@ class PredictionRequest(BaseModel):
                 {
                     "timestamp": "2026-03-14T00:00:00Z",
                     "temperature": 0.6,
-                    "wind_speed": 18.6,
+                    "wind_speed": 5.2,
                 }
             ]
         }
