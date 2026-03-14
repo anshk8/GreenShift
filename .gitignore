@@ -26,3 +26,4 @@ dist-ssr
 .venvBackend
 .ipynb_checkpoints
 __pycache__
+.env

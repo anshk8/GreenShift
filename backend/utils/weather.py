@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -17,6 +18,7 @@ import httpx
 logger = logging.getLogger(__name__)
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
 # Default coordinates: Toronto, ON
 DEFAULT_LAT = 43.6548
@@ -90,7 +92,7 @@ async def get_current_weather(
 
 
 # ---------- weather forecast cache (15-minute TTL) ----------
-_weather_forecast_cache: list[dict[str, float | datetime]] | None = None
+_weather_forecast_cache: dict[str, Any] | None = None
 _weather_forecast_cache_time: float = 0.0
 _WEATHER_FORECAST_TTL = 15 * 60  # seconds
 
@@ -118,6 +120,18 @@ async def get_hourly_weather_forecast(
         now = datetime.now(timezone.utc)
         start_utc = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
 
+    now_utc = datetime.now(timezone.utc)
+    end_utc = start_utc + timedelta(hours=hours)
+    horizon_days = max(1, math.ceil((end_utc - now_utc).total_seconds() / 86400))
+    # Add one extra day of padding because providers may clip boundary hours.
+    forecast_days = max(2, horizon_days + 1)
+
+    if forecast_days > 16:
+        raise ValueError(
+            "Requested date is outside Open-Meteo's 16-day forecast window. "
+            "Choose a closer date."
+        )
+
     cache_age = time.monotonic() - _weather_forecast_cache_time
     if _weather_forecast_cache is not None and cache_age < _WEATHER_FORECAST_TTL:
         cached = _weather_forecast_cache
@@ -140,16 +154,35 @@ async def get_hourly_weather_forecast(
                 logger.debug("Returning cached weather forecast (%.0fs old)", cache_age)
                 return cached_data[:hours]
 
-    params: dict[str, Any] = {
-        "latitude": lat,
-        "longitude": lon,
-        "hourly": "temperature_2m,wind_speed_10m",
-        "timezone": "UTC",
-        "forecast_days": 2,
-    }
+    use_archive = end_utc <= now_utc
+
+    if use_archive:
+        # For historical simulation windows, pull observed weather from archive API.
+        archive_start = start_utc.date().isoformat()
+        archive_end = (end_utc - timedelta(hours=1)).date().isoformat()
+        params: dict[str, Any] = {
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": "temperature_2m,wind_speed_10m",
+            "timezone": "UTC",
+            "start_date": archive_start,
+            "end_date": archive_end,
+            "wind_speed_unit": "ms",
+        }
+        url = OPEN_METEO_ARCHIVE_URL
+    else:
+        params = {
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": "temperature_2m,wind_speed_10m",
+            "timezone": "UTC",
+            "forecast_days": forecast_days,
+            "wind_speed_unit": "ms",
+        }
+        url = OPEN_METEO_URL
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(OPEN_METEO_URL, params=params)
+        response = await client.get(url, params=params)
         response.raise_for_status()
         data = response.json()
 
