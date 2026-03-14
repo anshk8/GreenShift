@@ -17,6 +17,8 @@ from datetime import datetime
 import holidays
 import pandas as pd
 
+# Builds the exact one-row feature table the ML model expects.
+# Used by services/carbon_service.py inside predict_carbon().
 def build_features(
     timestamp: datetime,
     temperature: float,
