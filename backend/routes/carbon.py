@@ -1,10 +1,11 @@
 """
 routes/carbon.py
 ~~~~~~~~~~~~~~~~
-Fast, model-free endpoint that returns the actual current carbon intensity
+Fast, model-free endpoint that returns the latest reported carbon intensity
 by reading the latest IESO fuel-mix row directly — no ML, no lag features.
 
-Use this for real-time display ("Right Now"). Use /predict/now for forecasting.
+Use this for near-real-time display of the most recent measured interval
+(typically delayed by up to ~2 hours). Use /predict/now for forecasting.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ class LiveCarbonResponse(BaseModel):
     unit: str = "gCO₂/kWh"
     recommendation: str
 
-def _fetch_latest_sync() -> float:
+def _fetch_latest_sync() -> tuple[float, datetime]:
     ieso = gridstatus.IESO()
 
     end   = datetime.now(timezone.utc) - timedelta(hours=2)  # stay in the past
@@ -58,6 +59,15 @@ def _fetch_latest_sync() -> float:
     df = df.sort_values(ts_col).reset_index(drop=True)
     row = df.iloc[-1]
 
+    # Extract the timestamp of the interval used for this measurement.
+    interval_ts = row[ts_col]
+    if isinstance(interval_ts, pd.Timestamp):
+        interval_ts = interval_ts.to_pydatetime()
+    if not isinstance(interval_ts, datetime):
+        interval_ts = pd.to_datetime(interval_ts, utc=True).to_pydatetime()
+    if interval_ts.tzinfo is None:
+        interval_ts = interval_ts.replace(tzinfo=timezone.utc)
+
     weighted_sum = 0.0
     total_mw    = 0.0
     for col in df.columns:
@@ -67,7 +77,8 @@ def _fetch_latest_sync() -> float:
             weighted_sum += mw * EMISSION_FACTORS[key]
             total_mw     += mw
 
-    return weighted_sum / total_mw if total_mw > 0 else 0.0
+    intensity = weighted_sum / total_mw if total_mw > 0 else 0.0
+    return intensity, interval_ts
 
 def _get_recommendation(carbon: float) -> str:
     if carbon < 50:
@@ -82,20 +93,21 @@ def _get_recommendation(carbon: float) -> str:
     response_model=LiveCarbonResponse,
     summary="Live carbon intensity (actual, model-free)",
     description=(
-        "Returns the actual current carbon intensity of the Ontario grid by "
-        "reading the latest IESO fuel-mix row and applying emission factors. "
-        "No ML model is involved — this is the real measured value."
+        "Returns the latest reported carbon intensity of the Ontario grid by "
+        "reading the latest available IESO fuel-mix row and applying emission "
+        "factors. No ML model is involved — this is the real measured value, "
+        "typically delayed by up to ~2 hours relative to wall-clock time."
     ),
 )
 async def carbon_now() -> LiveCarbonResponse:
     try:
         loop = asyncio.get_event_loop()
-        intensity = await loop.run_in_executor(None, _fetch_latest_sync)
+        intensity, interval_ts = await loop.run_in_executor(None, _fetch_latest_sync)
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return LiveCarbonResponse(
-        timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        timestamp=interval_ts.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         carbon_intensity=round(intensity, 2),
         recommendation=_get_recommendation(intensity),
     )
