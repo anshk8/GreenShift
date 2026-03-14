@@ -54,6 +54,10 @@ async def predict_now() -> PredictionResponse:
 async def predict_next_24h(
     plan: str = Query(default="TOU", description="One of: TOU, ULO, TIERED"),
     tier_level: int = Query(default=1, description="Used only for TIERED plan (1 or 2)."),
+    start_local_date: str | None = Query(
+        default=None,
+        description="Optional Toronto local date anchor in YYYY-MM-DD for simulation (e.g., 2026-03-16).",
+    ),
 ) -> Forecast24hResponse:
     # Validate client inputs at the route layer so that invalid plan/tier_level
     # are treated as client errors (4xx) rather than mapped to 5xx.
@@ -71,7 +75,11 @@ async def predict_next_24h(
         )
 
     try:
-        return await build_next_24h_forecast(plan=plan, tier_level=tier_level)
+        return await build_next_24h_forecast(
+            plan=plan,
+            tier_level=tier_level,
+            start_local_date=start_local_date,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except RuntimeError as exc:

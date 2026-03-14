@@ -7,7 +7,7 @@ Service-layer logic for Ontario residential electricity plan pricing.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import holidays
@@ -58,6 +58,9 @@ def _is_holiday_or_weekend(ts_local: datetime) -> bool:
 
 def _tou_period(ts_local: datetime) -> _PeriodResult:
     hour = ts_local.hour
+    # OEB TOU season windows:
+    # - Winter (Nov-Apr): Mid 7-11, On 11-17, Mid 17-19
+    # - Summer (May-Oct): On 7-11, Mid 11-17, On 17-19
     is_summer = 5 <= ts_local.month <= 10
 
     if _is_holiday_or_weekend(ts_local):
@@ -72,17 +75,17 @@ def _tou_period(ts_local: datetime) -> _PeriodResult:
 
     if is_summer:
         if 7 <= hour < 11:
-            return _PeriodResult("mid_peak", ts_local.replace(hour=11, minute=0, second=0, microsecond=0))
+            return _PeriodResult("on_peak", ts_local.replace(hour=11, minute=0, second=0, microsecond=0))
         if 11 <= hour < 17:
-            return _PeriodResult("on_peak", ts_local.replace(hour=17, minute=0, second=0, microsecond=0))
-        return _PeriodResult("mid_peak", ts_local.replace(hour=19, minute=0, second=0, microsecond=0))
+            return _PeriodResult("mid_peak", ts_local.replace(hour=17, minute=0, second=0, microsecond=0))
+        return _PeriodResult("on_peak", ts_local.replace(hour=19, minute=0, second=0, microsecond=0))
 
     # Winter
     if 7 <= hour < 11:
-        return _PeriodResult("on_peak", ts_local.replace(hour=11, minute=0, second=0, microsecond=0))
+        return _PeriodResult("mid_peak", ts_local.replace(hour=11, minute=0, second=0, microsecond=0))
     if 11 <= hour < 17:
-        return _PeriodResult("mid_peak", ts_local.replace(hour=17, minute=0, second=0, microsecond=0))
-    return _PeriodResult("on_peak", ts_local.replace(hour=19, minute=0, second=0, microsecond=0))
+        return _PeriodResult("on_peak", ts_local.replace(hour=17, minute=0, second=0, microsecond=0))
+    return _PeriodResult("mid_peak", ts_local.replace(hour=19, minute=0, second=0, microsecond=0))
 
 
 def _ulo_period(ts_local: datetime) -> _PeriodResult:
@@ -126,7 +129,7 @@ def get_current_price_snapshot(
     now_utc: datetime | None = None,
 ) -> CurrentPriceResponse:
     if now_utc is None:
-        now_utc = datetime.now(UTC)
+        now_utc = datetime.now(timezone.utc)
 
     plan_upper = plan.upper()
     now_local = now_utc.astimezone(TORONTO_TZ)

@@ -11,7 +11,7 @@ interface UseCurrentPriceResult {
   refresh: () => void;
 }
 
-export function useCurrentPrice(plan: PricePlan = "TOU", tierLevel = 1): UseCurrentPriceResult {
+export function useCurrentPrice(plan: PricePlan, tierLevel = 1): UseCurrentPriceResult {
   const query = useQuery<CurrentPriceResponse, Error>({
     queryKey: ["current-price", plan, tierLevel],
     queryFn: () => getCurrentPrice(plan, tierLevel),

@@ -6,16 +6,34 @@ import AIRoastBanner from "@/components/AIRoastBanner";
 import { useLiveCarbon } from "@/hooks/useLiveCarbon";
 import { useCurrentPrice } from "@/hooks/useCurrentPrice";
 import { useForecast24h } from "@/hooks/useForecast24h";
+import type { PricePlan } from "@/api/endpoints/price";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   Cell,
 } from "recharts";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { useMemo } from "react";
 
 const carbonColor = (val: number) => val < 50 ? "#22c55e" : val < 100 ? "#eab308" : "#ef4444";
 
-const bestWindowStart = 14;
-const bestWindowEnd = 16;
+const CARBON_WEIGHT = 0.7;
+const PRICE_WEIGHT = 0.3;
+const WINDOW_HOURS = 2;
+const TORONTO_TIMEZONE = "America/Toronto";
+
+const normalize = (value: number, min: number, max: number): number => {
+  if (max === min) return 0.5;
+  return (value - min) / (max - min);
+};
+
+const toTorontoHour = (isoUtc: string): string => {
+  return new Date(isoUtc).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: TORONTO_TIMEZONE,
+  });
+};
 
 const CustomBarTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload) return null;
@@ -34,9 +52,70 @@ const CustomBarTooltip = ({ active, payload, label }: any) => {
 
 
 export default function Dashboard() {
+  const [searchParams] = useSearchParams();
+  const planFromUrl = (searchParams.get("plan") ?? "TOU").toUpperCase();
+  const selectedPlan: PricePlan = planFromUrl === "ULO" || planFromUrl === "TIERED" ? planFromUrl : "TOU";
+
   const { data: liveData, loading: liveLoading, error: liveError, lastUpdated, refresh } = useLiveCarbon();
-  const { data: priceData, loading: priceLoading, error: priceError, refresh: refreshPrice } = useCurrentPrice("TOU");
-  const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h("TOU");
+  const { data: priceData, loading: priceLoading, error: priceError, refresh: refreshPrice } = useCurrentPrice(selectedPlan);
+  const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h(selectedPlan);
+
+  const bestWindow = useMemo(() => {
+    const points = forecastData?.points ?? [];
+    if (points.length < WINDOW_HOURS) return null;
+
+    const carbonValues = points.map((p) => p.predicted_carbon);
+    const priceValues = points.map((p) => p.predicted_price_cents_per_kwh);
+
+    const minCarbon = Math.min(...carbonValues);
+    const maxCarbon = Math.max(...carbonValues);
+    const minPrice = Math.min(...priceValues);
+    const maxPrice = Math.max(...priceValues);
+
+    let best: {
+      startLabel: string;
+      endLabel: string;
+      avgCarbon: number;
+      avgPrice: number;
+      score: number;
+    } | null = null;
+
+    for (let i = 0; i <= points.length - WINDOW_HOURS; i += 1) {
+      const block = points.slice(i, i + WINDOW_HOURS);
+
+      const avgCarbon = block.reduce((sum, p) => sum + p.predicted_carbon, 0) / WINDOW_HOURS;
+      const avgPrice = block.reduce((sum, p) => sum + p.predicted_price_cents_per_kwh, 0) / WINDOW_HOURS;
+
+      const avgScore = block.reduce((sum, p) => {
+        const carbonNorm = normalize(p.predicted_carbon, minCarbon, maxCarbon);
+        const priceNorm = normalize(p.predicted_price_cents_per_kwh, minPrice, maxPrice);
+        return sum + (CARBON_WEIGHT * carbonNorm + PRICE_WEIGHT * priceNorm);
+      }, 0) / WINDOW_HOURS;
+
+      const startUtc = block[0].timestamp;
+      const endUtcDate = new Date(block[WINDOW_HOURS - 1].timestamp);
+      endUtcDate.setHours(endUtcDate.getHours() + 1);
+
+      const candidate = {
+        startLabel: toTorontoHour(startUtc),
+        endLabel: endUtcDate.toLocaleTimeString("en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+          timeZone: TORONTO_TIMEZONE,
+        }),
+        avgCarbon,
+        avgPrice,
+        score: avgScore,
+      };
+
+      if (!best || candidate.score < best.score) {
+        best = candidate;
+      }
+    }
+
+    return best;
+  }, [forecastData]);
 
   //For Verifying the data
   // if (forecastData) {
@@ -51,7 +130,7 @@ export default function Dashboard() {
   // }
 
   const chartData = (forecastData?.points ?? []).map(p => ({
-    label: new Date(p.timestamp).toLocaleTimeString("en-US", { hour: "numeric", hour12: true, timeZone: "America/Toronto" }),
+    label: new Date(p.timestamp).toLocaleTimeString("en-US", { hour: "numeric", hour12: true, timeZone: TORONTO_TIMEZONE }),
     carbon: Math.round(p.predicted_carbon),
     price: p.predicted_price_cents_per_kwh,
     price_period: p.price_period,
@@ -141,9 +220,24 @@ export default function Dashboard() {
         <Card className="rounded-2xl shadow-sm border-border">
           <CardContent className="pt-6">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Best Window Today</p>
-            <p className="text-3xl font-bold text-primary">2:00 – 4:00 PM</p>
-            <Badge variant="clean" className="mt-2">SAVE UP TO $0.48</Badge>
-            <p className="text-xs text-muted-foreground mt-2">Lowest carbon + cost window remaining today</p>
+            {forecastLoading && !forecastData ? (
+              <div className="animate-pulse space-y-2 mt-1">
+                <div className="h-10 w-32 bg-muted rounded" />
+                <div className="h-4 w-40 bg-muted rounded" />
+              </div>
+            ) : forecastError ? (
+              <p className="text-sm text-destructive">{forecastError}</p>
+            ) : !bestWindow ? (
+              <p className="text-sm text-muted-foreground">Not enough forecast data yet.</p>
+            ) : (
+              <>
+                <p className="text-3xl font-bold text-primary">{bestWindow.startLabel} - {bestWindow.endLabel}</p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Avg carbon {bestWindow.avgCarbon.toFixed(1)} gCO₂/kWh · Avg price {bestWindow.avgPrice.toFixed(1)}¢/kWh
+                </p>
+                <p className="text-xs text-muted-foreground">Method: 70% carbon + 30% price (normalized, lower score is better)</p>
+              </>
+            )}
             <Button variant="greenOutline" size="sm" className="mt-3" asChild>
               <Link to="/schedule">Schedule a task →</Link>
             </Button>

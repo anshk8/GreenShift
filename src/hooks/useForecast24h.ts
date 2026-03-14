@@ -11,10 +11,14 @@ interface UseForecast24hResult {
   refresh: () => void;
 }
 
-export function useForecast24h(plan: PricePlan = "TOU", tierLevel = 1): UseForecast24hResult {
+export function useForecast24h(
+  plan: PricePlan = "TOU",
+  tierLevel = 1,
+  startLocalDate?: string,
+): UseForecast24hResult {
   const query = useQuery<Forecast24hResponse, Error>({
-    queryKey: ["forecast-24h", plan, tierLevel],
-    queryFn: () => getForecast24h(plan, tierLevel),
+    queryKey: ["forecast-24h", plan, tierLevel, startLocalDate ?? "live"],
+    queryFn: () => getForecast24h(plan, tierLevel, startLocalDate),
     staleTime: POLL_INTERVAL_MS,
     gcTime: 2 * 60 * 60 * 1000,
     refetchInterval: POLL_INTERVAL_MS,
