@@ -26,10 +26,21 @@ const queryClient = new QueryClient({
   },
 });
 
-const queryPersister = createSyncStoragePersister({
-  storage: window.localStorage,
-  key: "greenshift-react-query-cache",
-});
+const isBrowser =
+  typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+
+const noopPersister = {
+  persistClient: async () => {},
+  restoreClient: async () => undefined,
+  removeClient: async () => {},
+};
+
+const queryPersister = isBrowser
+  ? createSyncStoragePersister({
+      storage: window.localStorage,
+      key: "greenshift-react-query-cache",
+    })
+  : noopPersister;
 
 const App = () => (
   <PersistQueryClientProvider
