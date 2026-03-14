@@ -43,7 +43,7 @@ export default function Forecast() {
     DEBUG_SIMULATION_DATE,
   );
 
-   //For Verifying the data
+  //For Verifying the data
   // if (forecastData) {
   //   console.log("[GreenShift] 24h Forecast →", forecastData);
   //   console.table(forecastData.points.map(p => ({
@@ -86,7 +86,7 @@ export default function Forecast() {
       },
       {
         emoji: offPeakHours >= 12 ? "💸" : "💡",
-        text: `${offPeakHours} of 24 hours are in lower-cost periods (OFF/ULTRA)` ,
+        text: `${offPeakHours} of 24 hours are in lower-cost periods (OFF/ULTRA)`,
         positive: offPeakHours >= 12,
       },
       {
@@ -200,7 +200,7 @@ export default function Forecast() {
         </CardContent>
       </Card>
 
-    
+
     </div>
   );
 }

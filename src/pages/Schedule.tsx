@@ -1,8 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { appliances } from "@/data/mockData";
+import { useForecast24h } from "@/hooks/useForecast24h";
+import {
+  optimizeScheduleTasks,
+  getScopedForecastPoints,
+  nextFullHourBoundaryMs,
+  summarizeSlotDateRange,
+  type OptimizedTaskResult,
+  type SchedulableTask,
+} from "@/lib/scheduleOptimizer";
+import { TORONTO_TIMEZONE } from "@/lib/forecastScoring";
 import {
   Select,
   SelectContent,
@@ -10,62 +20,140 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 
-interface SelectedTask {
-  emoji: string;
-  name: string;
-  duration: number;
+//const DEBUG_SIMULATION_DATE: string | undefined = "2025-04-21";
+const DEBUG_SIMULATION_DATE: string | undefined = undefined;
+
+type AvailabilityWindow = {
+  minFromMs: number;
+  maxUntilMs: number;
+  fromMs: number;
+  untilMs: number;
+};
+
+function formatBoundaryLabel(ms: number): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: TORONTO_TIMEZONE,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(new Date(ms));
 }
-
-interface OptimizedResult {
-  task: SelectedTask;
-  runAt: string;
-  carbon: number;
-  price: number;
-  savings: string;
-  co2Savings: string;
-  roast: string;
-}
-
-const scheduleRoasts = [
-  "If you ran this at 6 PM instead, a glacier would shed a single tear.",
-  "Running this now saves more carbon than convincing your neighbor to stop idling their truck.",
-  "This time slot is greener than a kale smoothie at a yoga retreat.",
-  "You just saved the planet. Well, a tiny bit. But still.",
-];
 
 export default function Schedule() {
-  const [selected, setSelected] = useState<SelectedTask[]>([]);
-  const [timeWindow, setTimeWindow] = useState("12");
-  const [results, setResults] = useState<OptimizedResult[] | null>(null);
+  const [selected, setSelected] = useState<SchedulableTask[]>([]);
+  const [results, setResults] = useState<OptimizedTaskResult[] | null>(null);
 
-  const toggleAppliance = (app: typeof appliances[0]) => {
-    if (selected.find((s) => s.name === app.name)) {
-      setSelected(selected.filter((s) => s.name !== app.name));
-    } else {
-      setSelected([...selected, { emoji: app.emoji, name: app.name, duration: app.duration }]);
+  // Anchor availability to next full hour through +24h (fixed at page load).
+  const [availability, setAvailability] = useState<AvailabilityWindow>(() => {
+    const minFromMs = nextFullHourBoundaryMs(new Date());
+    const maxUntilMs = minFromMs + 24 * 60 * 60 * 1000;
+    return {
+      minFromMs,
+      maxUntilMs,
+      fromMs: minFromMs,
+      untilMs: maxUntilMs,
+    };
+  });
+
+  const { toast } = useToast();
+  const {
+    data: forecastData,
+    loading: forecastLoading,
+    error: forecastError,
+  } = useForecast24h("TOU", 1, DEBUG_SIMULATION_DATE);
+  // Build the canonical next-24h candidate points first (future-only), then apply selected date-time window.
+  const canonicalNext24 = getScopedForecastPoints(
+    forecastData?.points ?? [],
+    "24",
+  );
+  const rangePoints = canonicalNext24.filter((p) => {
+    const ts = new Date(p.timestamp).getTime();
+    return ts >= availability.fromMs && ts < availability.untilMs;
+  });
+
+  const boundaryOptions = useMemo(() => {
+    const values: number[] = [];
+    for (
+      let ms = availability.minFromMs;
+      ms <= availability.maxUntilMs;
+      ms += 60 * 60 * 1000
+    ) {
+      values.push(ms);
     }
+    return values;
+  }, [availability.minFromMs, availability.maxUntilMs]);
+
+  const canScheduleSelection = (tasks: SchedulableTask[]): boolean => {
+    if (!tasks.length) return true;
+    const simulated = optimizeScheduleTasks(forecastData?.points ?? [], tasks, "24");
+    return (
+      simulated.length === tasks.length &&
+      simulated.every((r) => r.runAt !== "No slot available")
+    );
+  };
+
+  const toggleAppliance = (task: SchedulableTask) => {
+    const alreadySelected = selected.some((s) => s.name === task.name);
+    if (alreadySelected) {
+      setSelected((prev) => prev.filter((s) => s.name !== task.name));
+      setResults(null);
+      return;
+    }
+
+    const nextSelection = [...selected, task];
+    if (!canScheduleSelection(nextSelection)) {
+      toast({
+        title: "Not enough valid time slots",
+        description: `Only ${rangePoints.length} slot${rangePoints.length === 1 ? "" : "s"} fit your selected date-time window. Remove a task or widen the window.`,
+      });
+      return;
+    }
+
+    setSelected(nextSelection);
+    setResults(null);
+  };
+
+  const updateFrom = (value: string) => {
+    const nextFrom = Number(value);
+    setAvailability((prev) => {
+      const minUntil = nextFrom + 60 * 60 * 1000;
+      return {
+        ...prev,
+        fromMs: nextFrom,
+        untilMs: Math.max(prev.untilMs, minUntil),
+      };
+    });
+    setResults(null);
+  };
+
+  const updateUntil = (value: string) => {
+    const nextUntil = Number(value);
+    setAvailability((prev) => ({
+      ...prev,
+      untilMs: nextUntil,
+    }));
     setResults(null);
   };
 
   const optimize = () => {
-    const optimized: OptimizedResult[] = selected.map((task, i) => ({
-      task,
-      runAt: `${(14 + i * 2) % 24 === 0 ? 12 : (14 + i * 2) % 24 > 12 ? (14 + i * 2) % 24 - 12 : (14 + i * 2) % 24}:00 ${(14 + i * 2) % 24 >= 12 ? "PM" : "AM"}`,
-      carbon: 25 + Math.round(Math.random() * 15),
-      price: 8 + Math.round(Math.random() * 4 * 10) / 10,
-      savings: `$${(0.2 + Math.random() * 0.5).toFixed(2)}`,
-      co2Savings: `${(0.3 + Math.random() * 1.5).toFixed(1)} kg`,
-      roast: scheduleRoasts[i % scheduleRoasts.length],
-    }));
+    const optimized = optimizeScheduleTasks(forecastData?.points ?? [], selected, "24");
     setResults(optimized);
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Smart Task Scheduler</h1>
-        <p className="text-sm text-muted-foreground">Pick your appliances. We find the greenest, cheapest time to run them.</p>
+        <h1 className="text-2xl font-bold text-foreground">
+          Smart Task Scheduler
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Pick your appliances. We find the greenest, cheapest time to run them.
+        </p>
       </div>
 
       <Card className="rounded-2xl shadow-sm border-border">
@@ -75,11 +163,16 @@ export default function Schedule() {
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {appliances.map((app) => {
-              const isSelected = selected.find((s) => s.name === app.name);
+              const task: SchedulableTask = {
+                emoji: app.emoji,
+                name: app.name,
+                duration: app.duration,
+              };
+              const isSelected = selected.some((s) => s.name === app.name);
               return (
                 <button
                   key={app.name}
-                  onClick={() => toggleAppliance(app)}
+                  onClick={() => toggleAppliance(task)}
                   className={`flex flex-col items-center gap-1 p-4 rounded-2xl border-2 transition-all text-center ${
                     isSelected
                       ? "border-primary bg-primary/5"
@@ -87,8 +180,12 @@ export default function Schedule() {
                   }`}
                 >
                   <span className="text-2xl">{app.emoji}</span>
-                  <span className="text-sm font-medium text-foreground">{app.name}</span>
-                  <span className="text-xs text-muted-foreground">{app.duration} hr</span>
+                  <span className="text-sm font-medium text-foreground">
+                    {app.name}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {app.duration} hr
+                  </span>
                 </button>
               );
             })}
@@ -100,26 +197,89 @@ export default function Schedule() {
                 <span
                   key={s.name}
                   className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium cursor-pointer"
-                  onClick={() => toggleAppliance(s as any)}
+                  onClick={() => toggleAppliance(s)}
                 >
-                  {s.emoji} {s.name} {s.duration}hr ✕
+                  {s.emoji} {s.name} {s.duration}hr x
                 </span>
               ))}
             </div>
           )}
 
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-muted-foreground">Optimize within:</span>
-            <Select value={timeWindow} onValueChange={setTimeWindow}>
-              <SelectTrigger className="w-[180px] border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="12">Next 12 hours</SelectItem>
-                <SelectItem value="24">Next 24 hours</SelectItem>
-                <SelectItem value="tomorrow">Tomorrow</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Available hours
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Select an explicit date-time window in Toronto time. Minimum
+                From is next full hour; maximum Until is 24 hours later.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">From</span>
+                <Select
+                  value={String(availability.fromMs)}
+                  onValueChange={updateFrom}
+                >
+                  <SelectTrigger className="w-[210px] border-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {boundaryOptions
+                      .filter((ms) => ms < availability.untilMs)
+                      .map((ms) => (
+                        <SelectItem key={ms} value={String(ms)}>
+                          {formatBoundaryLabel(ms)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Until</span>
+                <Select
+                  value={String(availability.untilMs)}
+                  onValueChange={updateUntil}
+                >
+                  <SelectTrigger className="w-[210px] border-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {boundaryOptions
+                      .filter((ms) => ms > availability.fromMs)
+                      .map((ms) => (
+                        <SelectItem key={ms} value={String(ms)}>
+                          {formatBoundaryLabel(ms)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <span className="text-xs text-muted-foreground">
+                {Math.max(
+                  1,
+                  (availability.untilMs - availability.fromMs) /
+                    (60 * 60 * 1000),
+                )}{" "}
+                hr window
+              </span>
+            </div>
+
+            <p className="text-xs text-muted-foreground border-t border-border/50 pt-2">
+              Searching slots:{" "}
+              <span className="font-medium text-foreground">
+                {summarizeSlotDateRange(rangePoints)}
+              </span>
+            </p>
+
+            <p className="text-xs text-muted-foreground">
+              Scheduler capacity right now: {rangePoints.length} slot
+              {rangePoints.length === 1 ? "" : "s"}.
+            </p>
           </div>
 
           <Button
@@ -127,10 +287,28 @@ export default function Schedule() {
             size="lg"
             className="w-full h-14 rounded-2xl text-lg"
             onClick={optimize}
-            disabled={selected.length === 0}
+            disabled={
+              selected.length === 0 ||
+              !!forecastError ||
+              rangePoints.length === 0
+            }
           >
-            ⚡ Find My GreenShift
+            Find My GreenShift
           </Button>
+
+          {forecastLoading && (
+            <p className="text-xs text-muted-foreground">
+              Loading live forecast data...
+            </p>
+          )}
+          {forecastError && (
+            <p className="text-xs text-destructive">{forecastError}</p>
+          )}
+          {!forecastError && forecastData && (
+            <p className="text-xs text-muted-foreground">
+              Using live forecast points inside your selected date-time window.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -143,29 +321,69 @@ export default function Schedule() {
                   <div className="flex items-center gap-3 min-w-[160px]">
                     <span className="text-3xl">{r.task.emoji}</span>
                     <div>
-                      <p className="font-semibold text-foreground">{r.task.name}</p>
-                      <p className="text-xs text-muted-foreground">{r.task.duration} hr</p>
+                      <p className="font-semibold text-foreground">
+                        {r.task.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.task.duration} hr
+                      </p>
                     </div>
                   </div>
 
                   <div className="flex-1">
-                    <p className="text-lg font-bold text-primary">Run at {r.runAt}</p>
-                    {/* Mini bar */}
+                    <p className="text-lg font-bold text-primary">
+                      Run at {r.runAt}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Average over {r.task.duration}-hour window:{" "}
+                      <span className="font-semibold text-foreground">
+                        {r.carbon.toFixed(1)} gCO2/kWh (BEST)
+                      </span>
+                    </p>
                     <div className="w-full h-3 bg-muted rounded-full mt-2 relative overflow-hidden">
-                      <div className="absolute h-full bg-primary/30 rounded-full" style={{ left: "55%", width: `${r.task.duration * 4}%` }} />
+                      <div
+                        className="absolute h-full bg-primary/30 rounded-full"
+                        style={{
+                          left: "55%",
+                          width: `${r.task.duration * 4}%`,
+                        }}
+                      />
                     </div>
                   </div>
 
                   <div className="flex gap-2">
-                    <Badge variant="clean">{r.carbon} gCO₂/kWh</Badge>
-                    <Badge variant="clean">{r.price}¢/kWh</Badge>
+                    <Badge variant="clean">
+                      {r.carbon.toFixed(1)} gCO2/kWh
+                    </Badge>
+                    <Badge variant="clean">{r.price.toFixed(1)}c/kWh</Badge>
                   </div>
                 </div>
 
-                <p className="text-sm text-primary mt-3">
-                  Saves {r.savings} and {r.co2Savings} CO₂ vs worst time
+                <div className="mt-3 space-y-1">
+                  {r.hasAlternativeWindow ? (
+                    r.savingsDollars > 0.005 || r.co2SavingsGrams > 0.5 ? (
+                      <p className="text-sm text-primary font-medium">
+                        💰 Saves ${r.savingsDollars.toFixed(2)} and{" "}
+                        {r.co2SavingsGrams.toFixed(1)}g CO₂ vs the worst window
+                        ({r.baselineRunAt})
+                      </p>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        ✅ All windows in your range are similarly clean — any
+                        time works well.
+                      </p>
+                    )
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Only one valid {r.task.duration}-hour window fits your
+                      selected range.
+                    </p>
+                  )}
+                </div>
+
+                <p className="text-xs italic text-muted-foreground mt-1">
+                  {r.roast}
                 </p>
-                <p className="text-xs italic text-muted-foreground mt-1">{r.roast}</p>
 
                 <Button variant="greenOutline" size="sm" className="mt-3">
                   Add to Calendar
