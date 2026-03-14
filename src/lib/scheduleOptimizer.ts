@@ -47,12 +47,11 @@ import {
 //    two tasks from being scheduled at the same time.
 //
 // 5. COMPUTE SAVINGS
-//    We compare against a practical baseline: the worst feasible window
+//    We compare against a practical baseline: the earliest feasible start
 //    in the user's selected window.
-//    savings = cost(worst) − cost(best)  and  co2(worst) − co2(best)
+//    savings = cost(earliest) − cost(best)  and  co2(earliest) − co2(best)
 //    This avoids misleading "0 savings" cases for long tasks where the
-//    best window still overlaps a dirty hour, and highlights how bad the
-//    worst option would have been.
+//    best window still overlaps a dirty hour.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // An appliance task the user has selected to schedule
@@ -69,9 +68,9 @@ export interface OptimizedTaskResult {
   runAt: string; // Toronto-local time label, e.g. "3:00 PM"
   carbon: number; // avg gCO₂/kWh for the chosen window
   price: number; // avg ¢/kWh for the chosen window
-  savingsDollars: number; // cost saved vs worst feasible slot within the user's window
-  co2SavingsGrams: number; // carbon saved vs worst feasible slot within the user's window (g CO₂)
-  baselineRunAt: string; // worst feasible slot used as comparison baseline
+  savingsDollars: number; // cost saved vs earliest feasible start slot
+  co2SavingsGrams: number; // carbon saved vs earliest feasible start slot (g CO₂)
+  baselineRunAt: string; // earliest feasible start used as comparison baseline
   hasAlternativeWindow: boolean; // false when only one feasible window exists
   roast: string;
 }
@@ -83,16 +82,14 @@ export interface ActiveHoursFilter {
   endHour: number; // exclusive, 1–24 (endHour > startHour)
 }
 
-// Typical energy consumption per appliance cycle — used when no kwhEstimate override is provided
+// Typical energy consumption per appliance cycle, in kWh/hr 
 const DEFAULT_TASK_KW: Record<string, number> = {
-  "Laundry": 0.5, // 0.5 kW avg draw → 0.5 kWh/hr
-  "Dishwasher": 1.2, // 1.2 kW → 1.2 kWh/hr
-  "EV Charging": 7.2, // Level 2 charger → 7.2 kWh/hr
-  "Thermostat Boost": 1.5, // HVAC boost → 1.5 kWh/hr
-  "PC Workload": 1.0, // 1 kW draw → 1.0 kWh/hr ✅ 3hr = 3.0 kWh
-  "Water Heater": 3.5, // 3.5 kW element → 3.5 kWh/hr
-  "Pool Pump": 1.1, // 1.1 kW pump → 1.1 kWh/hr
-  "Custom Task": 0.8, // generic estimate
+  "Laundry": 2.5,
+  "Dishwasher": 1.0,
+  "EV Charging": 7.2, 
+  "PC Workload": 0.6,
+  "Water Heater": 4.5,
+  "Pool Pump": 1.5, 
 };
 
 const SCHEDULE_ROASTS = [
@@ -105,10 +102,8 @@ const SCHEDULE_ROASTS = [
 // The user-selected horizon for the optimizer — next 12 h, next 24 h, or all of tomorrow
 export type TimeWindowOption = "12" | "24" | "tomorrow";
 
-// Returns the first schedulable slot boundary in local runtime time.
-// If it's 4:16 PM, cutoff becomes 5:00 PM so we never schedule in a partially elapsed hour.
-function nextFullHourBoundary(nowIso: string): number {
-  const now = new Date(nowIso);
+// Shared boundary helper so all scheduling surfaces agree on slot cutoff behavior.
+export function nextFullHourBoundaryMs(now: Date): number {
   const boundary = new Date(now);
 
   if (
@@ -122,6 +117,35 @@ function nextFullHourBoundary(nowIso: string): number {
   }
 
   return boundary.getTime();
+}
+
+// Shared summary formatter for "N slots on Day1 & Day2" style copy.
+export function summarizeSlotDateRange(points: Array<{ timestamp: string }>): string {
+  if (!points.length) return "No forecast slots match your selected date-time window";
+
+  const seen = new Set<string>();
+  const dayLabels: string[] = [];
+  for (const p of points) {
+    const label = new Date(p.timestamp).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: TORONTO_TIMEZONE,
+    });
+    if (!seen.has(label)) {
+      seen.add(label);
+      dayLabels.push(label);
+    }
+  }
+
+  const n = points.length;
+  return `${n} slot${n !== 1 ? "s" : ""} on ${dayLabels.join(" & ")}`;
+}
+
+// Returns the first schedulable slot boundary in local runtime time.
+// If it's 4:16 PM, cutoff becomes 5:00 PM so we never schedule in a partially elapsed hour.
+function nextFullHourBoundary(nowIso: string): number {
+  return nextFullHourBoundaryMs(new Date(nowIso));
 }
 
 // Step 0: Remove any forecast point whose slot has already started.
@@ -203,27 +227,8 @@ export const forecastDateRange = (
   window: TimeWindowOption = "24",
 ): string => {
   const visible = getScopedForecastPoints(points, window, activeHours);
-  if (!visible.length)
-    return "No forecast slots match your availability window";
-
-  // Collect unique calendar-day labels (e.g. "Fri, Mar 14") preserving order
-  const seen = new Set<string>();
-  const dayLabels: string[] = [];
-  for (const p of visible) {
-    const label = new Date(p.timestamp).toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      timeZone: TORONTO_TIMEZONE,
-    });
-    if (!seen.has(label)) {
-      seen.add(label);
-      dayLabels.push(label);
-    }
-  }
-
-  const n = visible.length;
-  return `${n} slot${n !== 1 ? "s" : ""} on ${dayLabels.join(" & ")}`;
+  if (!visible.length) return "No forecast slots match your availability window";
+  return summarizeSlotDateRange(visible);
 };
 
 // Resolves kWh for a task: manual override → known-appliance table → duration-based estimate
@@ -429,17 +434,6 @@ export function optimizeScheduleTasks(
       };
     }
 
-    // // ── Step 4: pick best and baseline ───────────────────────────────────
-    // // Best  = lowest score from non-reserved candidates → where we actually place the task
-    // // Baseline = earliest feasible start among candidates
-    // const best = candidates.reduce((a, b) => (b.score < a.score ? b : a));
-    // const baseline = candidates.reduce((a, b) => (b.startIdx < a.startIdx ? b : a));
-
-    // // ── Step 4 continued: reserve the chosen hours ────────────────────────
-    // // Mark all indexes occupied by the best window so subsequent tasks
-    // // cannot be placed in overlapping slots.
-    // for (let j = 0; j < taskHours; j += 1) {
-    //   reservedHourIndexes.add(best.startIdx + j);
     // ── Step 4: pick best and worst ───────────────────────────────────────────
     // Best  = lowest score → where we actually schedule the task
     // Worst = highest score → dirtiest + priciest window → used as savings baseline
@@ -472,3 +466,44 @@ export function optimizeScheduleTasks(
     };
   });
 }
+
+
+
+/* EXAMPLE */
+
+/*
+
+  - Laundry reccomended at 6am for 1 hour at 33 gCO_2/ kwH 
+      - Saves 0.26 and 66g CO_2
+
+  - How?
+
+  FOR CARBON:
+    We use on average 33 gCO_2/ kwH  for one hour 
+     Well if we take EnergyGuide Average inside DEFAULT_TASK_KW which is 2.5 kwH 
+     And then we multiply hours * power = 1 * 2.5 kwH = 2.5 we use
+     So we use 33gCO_2/ kwH  * 2.5kwH= 82.5 gCO_2 
+
+
+  FOR COST: 
+    Well if we take EnergyGuide Average inside DEFAULT_TASK_KW which is 2.5 kwH 
+    And then we multiply hours * power = 1 * 2.5 kwH = 2.5 we use
+    If The cost at 6am is 9.8 cents, we use (avgPrice * kwh) / 100 = (9.8 c/kwH *  2.5 kwH ) / 100 = $0.245 
+
+
+    COMPARING WITH EXPENSIVE PRICE (WORST CASE)
+    In the worst case, it shows 4:00pm has price of 20.3 c/kwH and 59.5 gCO_2/ kwH
+    So this would cost (20.3 c/kwH  * 2.5 kwH ) / 100 = $0.5075
+    And Carbon of 59.5gCO_2/ kwH  * 2.5kwH= 148.75 gCO_2 
+
+
+    SAVINGS:
+    148.75 gCO_2  - 82.5 gCO_2  = 66g CO_2
+    $0.5075 - $0.245 =$0.2625 
+
+
+
+
+
+
+*/

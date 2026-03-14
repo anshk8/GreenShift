@@ -7,6 +7,8 @@ import { useForecast24h } from "@/hooks/useForecast24h";
 import {
   optimizeScheduleTasks,
   getScopedForecastPoints,
+  nextFullHourBoundaryMs,
+  summarizeSlotDateRange,
   type OptimizedTaskResult,
   type SchedulableTask,
 } from "@/lib/scheduleOptimizer";
@@ -30,26 +32,6 @@ type AvailabilityWindow = {
   untilMs: number;
 };
 
-function nextFullHourBoundary(now: Date): Date {
-  const boundary = new Date(now);
-  if (
-    now.getMinutes() > 0 ||
-    now.getSeconds() > 0 ||
-    now.getMilliseconds() > 0
-  ) {
-    boundary.setHours(boundary.getHours() + 1, 0, 0, 0);
-  } else {
-    boundary.setMinutes(0, 0, 0);
-  }
-  return boundary;
-}
-
-function addHours(date: Date, hours: number): Date {
-  const next = new Date(date);
-  next.setHours(next.getHours() + hours);
-  return next;
-}
-
 function formatBoundaryLabel(ms: number): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: TORONTO_TIMEZONE,
@@ -62,41 +44,19 @@ function formatBoundaryLabel(ms: number): string {
   }).format(new Date(ms));
 }
 
-function describeRange(points: Array<{ timestamp: string }>): string {
-  if (!points.length)
-    return "No forecast slots match your selected date-time window";
-
-  const dayLabels: string[] = [];
-  const seen = new Set<string>();
-  for (const p of points) {
-    const label = new Intl.DateTimeFormat("en-US", {
-      timeZone: TORONTO_TIMEZONE,
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    }).format(new Date(p.timestamp));
-    if (!seen.has(label)) {
-      seen.add(label);
-      dayLabels.push(label);
-    }
-  }
-
-  return `${points.length} slot${points.length === 1 ? "" : "s"} on ${dayLabels.join(" & ")}`;
-}
-
 export default function Schedule() {
   const [selected, setSelected] = useState<SchedulableTask[]>([]);
   const [results, setResults] = useState<OptimizedTaskResult[] | null>(null);
 
   // Anchor availability to next full hour through +24h (fixed at page load).
   const [availability, setAvailability] = useState<AvailabilityWindow>(() => {
-    const minFrom = nextFullHourBoundary(new Date());
-    const maxUntil = addHours(minFrom, 24);
+    const minFromMs = nextFullHourBoundaryMs(new Date());
+    const maxUntilMs = minFromMs + 24 * 60 * 60 * 1000;
     return {
-      minFromMs: minFrom.getTime(),
-      maxUntilMs: maxUntil.getTime(),
-      fromMs: minFrom.getTime(),
-      untilMs: maxUntil.getTime(),
+      minFromMs,
+      maxUntilMs,
+      fromMs: minFromMs,
+      untilMs: maxUntilMs,
     };
   });
 
@@ -312,7 +272,7 @@ export default function Schedule() {
             <p className="text-xs text-muted-foreground border-t border-border/50 pt-2">
               Searching slots:{" "}
               <span className="font-medium text-foreground">
-                {describeRange(rangePoints)}
+                {summarizeSlotDateRange(rangePoints)}
               </span>
             </p>
 

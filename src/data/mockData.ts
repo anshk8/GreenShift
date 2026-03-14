@@ -60,11 +60,9 @@ export const appliances = [
   { emoji: "🧺", name: "Laundry", duration: 1 },
   { emoji: "🍽️", name: "Dishwasher", duration: 1.5 },
   { emoji: "🚗", name: "EV Charging", duration: 4 },
-  { emoji: "🌡️", name: "Thermostat Boost", duration: 2 },
   { emoji: "💻", name: "PC Workload", duration: 3 },
   { emoji: "♨️", name: "Water Heater", duration: 1 },
   { emoji: "🫧", name: "Pool Pump", duration: 2 },
-  { emoji: "✏️", name: "Custom Task", duration: 1 },
 ];
 
 export const recentActivity = [
