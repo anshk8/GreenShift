@@ -440,26 +440,6 @@ export function optimizeScheduleTasks(
     // // cannot be placed in overlapping slots.
     // for (let j = 0; j < taskHours; j += 1) {
     //   reservedHourIndexes.add(best.startIdx + j);
-    // }
-
-    // const nowIso = new Date().toISOString();
-    // const runAt = toTorontoLabel(scopedPoints[best.startIdx].timestamp, nowIso);
-    // const baselineRunAt = toTorontoLabel(scopedPoints[baseline.startIdx].timestamp, nowIso);
-
-    // // ── Step 5: compute savings vs earliest feasible start ─────────────────
-    // // Math.max(0, ...) guards against floating-point rounding making savings negative
-    // return {
-    //   task,
-    //   runAt,
-    //   carbon: best.avgCarbon,
-    //   price: best.avgPrice,
-    //   savingsDollars: Math.max(0, baseline.costDollars - best.costDollars),
-    //   co2SavingsGrams: Math.max(0, baseline.co2Grams - best.co2Grams),
-    //   baselineRunAt,
-    //   hasAlternativeWindow: candidates.length > 1,
-    //   roast: SCHEDULE_ROASTS[i % SCHEDULE_ROASTS.length],
-    // };
-
     // ── Step 4: pick best and worst ───────────────────────────────────────────
     // Best  = lowest score → where we actually schedule the task
     // Worst = highest score → dirtiest + priciest window → used as savings baseline
