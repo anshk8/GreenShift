@@ -43,9 +43,11 @@ import { DEFAULT_CARBON_WEIGHT, DEFAULT_PRICE_WEIGHT, TORONTO_TIMEZONE } from "@
 //    two tasks from being scheduled at the same time.
 //
 // 5. COMPUTE SAVINGS
-//    We also find the *worst* available window (highest score).
-//    savings = cost(worst) − cost(best)  and  co2(worst) − co2(best)
-//    This shows the user how much they'd waste by running at the wrong time.
+//    We compare against a practical baseline: the earliest feasible start
+//    in the user's selected window.
+//    savings = cost(earliest) − cost(best)  and  co2(earliest) − co2(best)
+//    This avoids misleading "0 savings" cases for long tasks where the
+//    best window still overlaps a dirty hour.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // An appliance task the user has selected to schedule
@@ -62,8 +64,10 @@ export interface OptimizedTaskResult {
   runAt: string;          // Toronto-local time label, e.g. "3:00 PM"
   carbon: number;         // avg gCO₂/kWh for the chosen window
   price: number;          // avg ¢/kWh for the chosen window
-  savingsDollars: number; // cost saved vs running at the worst slot
-  co2SavingsKg: number;   // carbon saved vs running at the worst slot
+  savingsDollars: number; // cost saved vs earliest feasible start slot
+  co2SavingsGrams: number; // carbon saved vs earliest feasible start slot (g CO₂)
+  baselineRunAt: string;  // earliest feasible start used as comparison baseline
+  hasAlternativeWindow: boolean; // false when only one feasible window exists
   roast: string;
 }
 
@@ -95,6 +99,27 @@ const SCHEDULE_ROASTS = [
 
 // The user-selected horizon for the optimizer — next 12 h, next 24 h, or all of tomorrow
 export type TimeWindowOption = "12" | "24" | "tomorrow";
+
+// Returns the first schedulable slot boundary in local runtime time.
+// If it's 4:16 PM, cutoff becomes 5:00 PM so we never schedule in a partially elapsed hour.
+function nextFullHourBoundary(nowIso: string): number {
+  const now = new Date(nowIso);
+  const boundary = new Date(now);
+
+  if (now.getMinutes() > 0 || now.getSeconds() > 0 || now.getMilliseconds() > 0) {
+    boundary.setHours(boundary.getHours() + 1, 0, 0, 0);
+  } else {
+    boundary.setMinutes(0, 0, 0);
+  }
+
+  return boundary.getTime();
+}
+
+// Step 0: Remove any forecast point whose slot has already started.
+function filterFuturePoints(points: ForecastPoint[], nowIso: string): ForecastPoint[] {
+  const cutoff = nextFullHourBoundary(nowIso);
+  return points.filter((p) => new Date(p.timestamp).getTime() >= cutoff);
+}
 
 // Returns a plain local Date (year/month/day only) in Toronto time — used to compare calendar days
 const toTorontoDate = (isoUtc: string): Date => {
@@ -159,8 +184,12 @@ const toTorontoLabel = (isoUtc: string, nowIso: string): string => {
 // Returns a human-readable summary of which calendar days and how many slots
 // will be searched given the current active-hours filter.
 // Example: "16 slots on Fri, Mar 14 & Sat, Mar 15"
-export const forecastDateRange = (points: ForecastPoint[], activeHours?: ActiveHoursFilter): string => {
-  const visible = activeHours ? filterPointsByActiveHours(points.slice(0, 24), activeHours) : points.slice(0, 24);
+export const forecastDateRange = (
+  points: ForecastPoint[],
+  activeHours?: ActiveHoursFilter,
+  window: TimeWindowOption = "24",
+): string => {
+  const visible = getScopedForecastPoints(points, window, activeHours);
   if (!visible.length) return "No forecast slots match your availability window";
 
   // Collect unique calendar-day labels (e.g. "Fri, Mar 14") preserving order
@@ -205,12 +234,12 @@ function normalize(value: number, min: number, max: number): number {
 // ─── Step 1a: Time-window filter ─────────────────────────────────────────────
 // Slices the forecast array to only the hours relevant to the chosen time window.
 // "12" / "24" just take the first N elements; "tomorrow" filters by calendar date.
-function filterPointsByWindow(points: ForecastPoint[], window: TimeWindowOption): ForecastPoint[] {
+function filterPointsByWindow(points: ForecastPoint[], window: TimeWindowOption, nowIso: string): ForecastPoint[] {
   if (window === "12") return points.slice(0, 12);
   if (window === "24") return points.slice(0, 24);
 
   // "tomorrow": filter to points whose Toronto calendar date equals today + 1
-  const nowToronto = toTorontoDate(new Date().toISOString());
+  const nowToronto = toTorontoDate(nowIso);
   const tomorrowToronto = new Date(nowToronto);
   tomorrowToronto.setDate(nowToronto.getDate() + 1);
 
@@ -233,10 +262,28 @@ function filterPointsByActiveHours(
 ): ForecastPoint[] {
   return points.filter((p) => {
     const hour = toTorontoHour(p.timestamp);
-    // Both startHour and endHour are inclusive:
-    // { startHour: 7, endHour: 23 } → allows slots starting at 7:00 AM through 11:00 PM
-    return hour >= activeHours.startHour && hour <= activeHours.endHour;
+    // endHour is exclusive:
+    // { startHour: 7, endHour: 23 } → allows slots starting at 7:00 AM through 10:00 PM
+    return hour >= activeHours.startHour && hour < activeHours.endHour;
   });
+}
+
+// Applies the same slot scoping used by the optimizer so UI messaging and
+// optimization results stay perfectly in sync.
+export function getScopedForecastPoints(
+  points: ForecastPoint[],
+  window: TimeWindowOption = "24",
+  activeHours?: ActiveHoursFilter,
+  nowIso: string = new Date().toISOString(),
+): ForecastPoint[] {
+  let scoped = filterFuturePoints(points, nowIso);
+  scoped = filterPointsByWindow(scoped, window, nowIso);
+
+  if (activeHours) {
+    scoped = filterPointsByActiveHours(scoped, activeHours);
+  }
+
+  return scoped;
 }
 
 // ─── Main optimizer ───────────────────────────────────────────────────────────
@@ -250,13 +297,8 @@ export function optimizeScheduleTasks(
   window: TimeWindowOption = "24",
   activeHours?: ActiveHoursFilter,
 ): OptimizedTaskResult[] {
-  // Step 1a: cut down to the chosen time horizon (12 h, 24 h, or tomorrow)
-  let scopedPoints = filterPointsByWindow(points, window);
-
-  // Step 1b: if the user set active hours, remove forecast points outside their waking window
-  if (activeHours) {
-    scopedPoints = filterPointsByActiveHours(scopedPoints, activeHours);
-  }
+  // Step 0-1b: drop started slots, apply time window, then active-hours filter.
+  const scopedPoints = getScopedForecastPoints(points, window, activeHours);
 
   if (!scopedPoints.length || !tasks.length) return [];
 
@@ -284,23 +326,12 @@ export function optimizeScheduleTasks(
       avgPrice: number;
       score: number;      // lower = better (greener + cheaper)
       costDollars: number;
-      co2Kg: number;
+      co2Grams: number;
     };
 
-    // ── Step 2: build two candidate lists ───────────────────────────────
-    //
-    // allWindows  — every possible contiguous block of taskHours, NO reservation filter.
-    //               Used ONLY to find the global worst-case slot for savings comparison.
-    //               "What would it cost if the user ran this at the absolute worst time?"
-    //
-    // candidates  — same windows but skipping any that overlap already-reserved hours.
-    //               Used to pick where to actually place this task.
-    //
-    // Why separate? If we computed worst from candidates only, the truly worst slot
-    // might already be reserved by a previous task, making savings look tiny or $0.
-    // By always taking worst from allWindows we get the true "no GreenShift" baseline.
-
-    const allWindows: Candidate[] = [];
+    // ── Step 2: build feasible candidate windows ─────────────────────────
+    // Windows overlapping already-reserved task hours are skipped.
+    // Savings are compared against the earliest feasible candidate.
     const candidates: Candidate[] = [];
 
     for (let start = 0; start <= scopedPoints.length - taskHours; start += 1) {
@@ -322,12 +353,9 @@ export function optimizeScheduleTasks(
 
       // Dollar cost and CO₂ mass for this window — used for the savings display
       const costDollars = (avgPrice * kwh) / 100;   // ¢/kWh × kWh ÷ 100 = $
-      const co2Kg = (avgCarbon * kwh) / 1000;        // gCO₂/kWh × kWh ÷ 1000 = kg
+      const co2Grams = avgCarbon * kwh;               // gCO₂/kWh × kWh = g
 
-      const entry: Candidate = { startIdx: start, avgCarbon, avgPrice, score: avgScore, costDollars, co2Kg };
-
-      // Every window goes into allWindows (for worst-case baseline)
-      allWindows.push(entry);
+      const entry: Candidate = { startIdx: start, avgCarbon, avgPrice, score: avgScore, costDollars, co2Grams };
 
       // Only non-reserved windows are valid placement candidates
       const blockIndexes = Array.from({ length: taskHours }, (_, j) => start + j);
@@ -344,17 +372,18 @@ export function optimizeScheduleTasks(
         carbon: 0,
         price: 0,
         savingsDollars: 0,
-        co2SavingsKg: 0,
+        co2SavingsGrams: 0,
+        baselineRunAt: "",
+        hasAlternativeWindow: false,
         roast: "No valid window found with current constraints.",
       };
     }
 
-    // ── Step 4: pick best and worst ───────────────────────────────────────
+    // ── Step 4: pick best and baseline ───────────────────────────────────
     // Best  = lowest score from non-reserved candidates → where we actually place the task
-    // Worst = highest score from ALL windows (including reserved ones)
-    //         → true "running at the dumbest possible time" baseline for savings
+    // Baseline = earliest feasible start among candidates
     const best = candidates.reduce((a, b) => (b.score < a.score ? b : a));
-    const worst = allWindows.reduce((a, b) => (b.score > a.score ? b : a));
+    const baseline = candidates.reduce((a, b) => (b.startIdx < a.startIdx ? b : a));
 
     // ── Step 4 continued: reserve the chosen hours ────────────────────────
     // Mark all indexes occupied by the best window so subsequent tasks
@@ -363,17 +392,21 @@ export function optimizeScheduleTasks(
       reservedHourIndexes.add(best.startIdx + j);
     }
 
-    const runAt = toTorontoLabel(scopedPoints[best.startIdx].timestamp, new Date().toISOString());
+    const nowIso = new Date().toISOString();
+    const runAt = toTorontoLabel(scopedPoints[best.startIdx].timestamp, nowIso);
+    const baselineRunAt = toTorontoLabel(scopedPoints[baseline.startIdx].timestamp, nowIso);
 
-    // ── Step 5: compute savings vs worst slot ─────────────────────────────
+    // ── Step 5: compute savings vs earliest feasible start ─────────────────
     // Math.max(0, ...) guards against floating-point rounding making savings negative
     return {
       task,
       runAt,
       carbon: best.avgCarbon,
       price: best.avgPrice,
-      savingsDollars: Math.max(0, worst.costDollars - best.costDollars),
-      co2SavingsKg: Math.max(0, worst.co2Kg - best.co2Kg),
+      savingsDollars: Math.max(0, baseline.costDollars - best.costDollars),
+      co2SavingsGrams: Math.max(0, baseline.co2Grams - best.co2Grams),
+      baselineRunAt,
+      hasAlternativeWindow: candidates.length > 1,
       roast: SCHEDULE_ROASTS[i % SCHEDULE_ROASTS.length],
     };
   });
