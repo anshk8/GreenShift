@@ -33,7 +33,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from routes.predict import router as predict_router
 from routes.carbon import router as carbon_router
 
 app.include_router(predict_router, prefix="/api")
