@@ -1,22 +1,37 @@
 /**
  * api/client.ts
- * Base Axios-style fetch wrapper — keeps all API config in one place.
+ * Shared Axios client and typed request helper.
  */
+
+import axios, { AxiosError, type AxiosRequestConfig } from "axios";
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api";
 
-async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+const apiClient = axios.create({
+  baseURL: BASE_URL,
+  headers: { "Content-Type": "application/json" },
+  timeout: 10000,
+});
 
-  if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(detail?.detail ?? `API error ${res.status}`);
+function extractApiErrorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const detail = (error as AxiosError<{ detail?: string }>).response?.data?.detail;
+    if (detail) return detail;
+
+    const status = error.response?.status;
+    if (status) return `API error ${status}`;
   }
 
-  return res.json() as Promise<T>;
+  return error instanceof Error ? error.message : "Unknown API error";
 }
 
-export default apiFetch;
+async function apiRequest<T>(config: AxiosRequestConfig): Promise<T> {
+  try {
+    const response = await apiClient.request<T>(config);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiErrorMessage(error));
+  }
+}
+
+export default apiRequest;

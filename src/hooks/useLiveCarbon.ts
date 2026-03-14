@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
-import { getLiveCarbonNow, type LiveCarbonResponse } from "@/api/carbon";
+import { getLiveCarbonNow, type LiveCarbonResponse } from "../api/endpoints/carbon";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 

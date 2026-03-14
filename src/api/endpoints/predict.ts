@@ -3,7 +3,7 @@
  * Typed wrappers for the /predict endpoints.
  */
 
-import apiFetch from "./client";
+import apiRequest from "../client";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -25,13 +25,17 @@ export interface PredictionRequest {
 
 /** GET /predict/now — fully live: weather + timestamp from the backend. */
 export function getLiveCarbon(): Promise<PredictionResponse> {
-  return apiFetch<PredictionResponse>("/predict/now");
+  return apiRequest<PredictionResponse>({
+    url: "/predict/now",
+    method: "GET",
+  });
 }
 
 /** POST /predict — optional overrides for timestamp / weather. */
 export function predictCarbon(body: PredictionRequest = {}): Promise<PredictionResponse> {
-  return apiFetch<PredictionResponse>("/predict", {
+  return apiRequest<PredictionResponse>({
+    url: "/predict",
     method: "POST",
-    body: JSON.stringify(body),
+    data: body,
   });
 }
