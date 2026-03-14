@@ -15,21 +15,11 @@ from datetime import datetime, timedelta, timezone
 import gridstatus
 import pandas as pd
 
-from services.feature_builder import build_features
 from services.model_loader import get_model
+from utils.helpers import build_features
+from utils.constants import EMISSION_FACTORS
 
 logger = logging.getLogger(__name__)
-
-# gCO₂/kWh emission factors per fuel type
-EMISSION_FACTORS: dict[str, float] = {
-    "Nuclear": 12,
-    "Gas": 490,
-    "Hydro": 24,
-    "Wind": 11,
-    "Solar": 48,
-    "Biofuel": 230,
-    "Other": 200,
-}
 
 
 # Pulls raw fuel mix history from IESO.
