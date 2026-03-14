@@ -73,7 +73,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                <p className="text-4xl font-bold text-foreground">{carbon?.toFixed(1)}</p>
+                <p className="text-4xl font-bold text-foreground">{carbon == null ? "—" : carbon.toFixed(1)}</p>
                 <p className="text-sm text-muted-foreground">gCO₂/kWh</p>
                 <Badge variant={badgeVariant as any} className="mt-2">{badgeLabel}</Badge>
                 <p className="text-xs text-muted-foreground mt-2">
