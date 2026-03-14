@@ -15,6 +15,7 @@ import holidays
 from schemas.price import CurrentPriceResponse
 
 TORONTO_TZ = ZoneInfo("America/Toronto")
+ON_HOLIDAYS = holidays.Canada(prov="ON")
 
 # OEB commodity rates in cents/kWh (as configured for this app).
 TOU_RATES = {
@@ -52,8 +53,7 @@ class _PeriodResult:
 
 
 def _is_holiday_or_weekend(ts_local: datetime) -> bool:
-    on_holidays = holidays.Canada(prov="ON")
-    return ts_local.weekday() >= 5 or ts_local.date() in on_holidays
+    return ts_local.weekday() >= 5 or ts_local.date() in ON_HOLIDAYS
 
 
 def _tou_period(ts_local: datetime) -> _PeriodResult:
