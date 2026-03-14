@@ -38,16 +38,17 @@ export default function Dashboard() {
   const { data: priceData, loading: priceLoading, error: priceError, refresh: refreshPrice } = useCurrentPrice("TOU");
   const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h("TOU");
 
-  if (forecastData) {
-    console.log("[GreenShift] 24h Forecast →", forecastData);
-    console.table(forecastData.points.map(p => ({
-      hour: p.timestamp,
-      carbon_gco2: p.predicted_carbon,
-      price_cents: p.predicted_price_cents_per_kwh,
-      period: p.price_period,
-      temp_c: p.temperature,
-    })));
-  }
+  //For Verifying the data
+  // if (forecastData) {
+  //   console.log("[GreenShift] 24h Forecast →", forecastData);
+  //   console.table(forecastData.points.map(p => ({
+  //     hour: p.timestamp,
+  //     carbon_gco2: p.predicted_carbon,
+  //     price_cents: p.predicted_price_cents_per_kwh,
+  //     period: p.price_period,
+  //     temp_c: p.temperature,
+  //   })));
+  // }
 
   const chartData = (forecastData?.points ?? []).map(p => ({
     label: new Date(p.timestamp).toLocaleTimeString("en-US", { hour: "numeric", hour12: true, timeZone: "America/Toronto" }),
@@ -184,7 +185,6 @@ export default function Dashboard() {
         </CardContent>
       </Card>
 
-      {/* Weekly Carbon — commented out for now */}
     </div>
   );
 }
