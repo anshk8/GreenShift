@@ -8,12 +8,12 @@ import apiFetch from "./client";
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface PredictionResponse {
-  timestamp: string;
-  carbon_intensity_1h: number;
-  carbon_intensity_24h: number;
+  predicted_carbon: number;
   unit: string;
-  recommendation: string;
+  horizon: string;
 }
+
+
 
 export interface PredictionRequest {
   timestamp?: string;       // ISO-8601 UTC, optional
