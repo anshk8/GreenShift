@@ -8,9 +8,11 @@ import apiRequest from "../client";
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface PredictionResponse {
+  timestamp: string;
   predicted_carbon: number;
   unit: string;
   horizon: string;
+  recommendation: string;
 }
 
 
