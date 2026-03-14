@@ -1,5 +1,5 @@
 
-#In Mega Watts
+# A Python dictionary that maps each fuel name → how many grams of CO₂ it emits per kWh of electricity produced. 
 EMISSION_FACTORS: dict[str, float] = {
     "Nuclear":  0,
     "Hydro":    0,
