@@ -1,6 +1,6 @@
 /**
  * hooks/useLiveCarbon.ts
- * Polls GET /predict/now every 5 minutes and exposes loading / error state.
+ * Polls GET /carbon/now every 5 minutes and exposes loading / error state.
  */
 
 import { useState, useEffect, useCallback } from "react";
