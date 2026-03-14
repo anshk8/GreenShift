@@ -42,8 +42,8 @@ async def _run_prediction(
 
     return PredictionResponse(
         timestamp=timestamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        carbon_intensity_1h=predicted,
-        carbon_intensity_24h=predicted,
+        predicted_carbon=predicted,
+        horizon=result["horizon"],
         recommendation=result["recommendation"],
     )
 
