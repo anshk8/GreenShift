@@ -55,6 +55,21 @@ async def predict_next_24h(
     plan: str = Query(default="TOU", description="One of: TOU, ULO, TIERED"),
     tier_level: int = Query(default=1, description="Used only for TIERED plan (1 or 2)."),
 ) -> Forecast24hResponse:
+    # Validate client inputs at the route layer so that invalid plan/tier_level
+    # are treated as client errors (4xx) rather than mapped to 5xx.
+    allowed_plans = {"TOU", "ULO", "TIERED"}
+    if plan not in allowed_plans:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid plan. Must be one of: TOU, ULO, TIERED.",
+        )
+
+    if tier_level not in (1, 2):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid tier_level. Must be 1 or 2.",
+        )
+
     try:
         return await build_next_24h_forecast(plan=plan, tier_level=tier_level)
     except ValueError as exc:
