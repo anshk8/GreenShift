@@ -15,6 +15,8 @@ import {
 import { useMemo } from "react";
 
 const WINDOW_HOURS = 3;
+const WIND_SPEED_UNIT = "km/h";
+const HIGH_WIND_THRESHOLD_KMH = 20;
 // Temporary simulation switch:
 // - keep as `undefined` for normal live "next 24h" behavior
 // - set to "YYYY-MM-DD" (Toronto local date) to simulate that day
@@ -65,11 +67,15 @@ export default function Forecast() {
     const pricePeriods = points.map((p) => p.price_period);
     const offPeakHours = pricePeriods.filter((p) => p.includes("OFF") || p.includes("ULTRA")).length;
 
+    const isHighWind = avgWind >= HIGH_WIND_THRESHOLD_KMH;
+
     return [
       {
-        emoji: avgWind >= 20 ? "🌬️" : "💨",
-        text: avgWind >= 20 ? "Higher wind speeds support cleaner generation" : "Lighter winds may reduce clean generation support",
-        positive: avgWind >= 20,
+        emoji: isHighWind ? "🌬️" : "💨",
+        text: isHighWind
+          ? `Average wind speed is ${avgWind.toFixed(1)} ${WIND_SPEED_UNIT} (≥ ${HIGH_WIND_THRESHOLD_KMH} ${WIND_SPEED_UNIT}), which often supports cleaner generation.`
+          : `Average wind speed is ${avgWind.toFixed(1)} ${WIND_SPEED_UNIT} (< ${HIGH_WIND_THRESHOLD_KMH} ${WIND_SPEED_UNIT}), which may reduce support for clean generation.`,
+        positive: isHighWind,
       },
       {
         emoji: secondHalfAvgCarbon <= firstHalfAvgCarbon ? "📉" : "📈",
