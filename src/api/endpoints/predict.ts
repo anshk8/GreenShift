@@ -26,7 +26,7 @@ export interface PredictionRequest {
 // ── API calls ────────────────────────────────────────────────────────────────
 
 /** GET /predict/now — fully live: weather + timestamp from the backend. */
-export function getLiveCarbon(): Promise<PredictionResponse> {
+export function getLivePrediction(): Promise<PredictionResponse> {
   return apiRequest<PredictionResponse>({
     url: "/predict/now",
     method: "GET",

@@ -13,7 +13,7 @@ export interface LiveCarbonResponse {
 }
 
 /** GET /carbon/now — actual current carbon intensity, no ML, ~2s response */
-export function getLiveCarbonNow(): Promise<LiveCarbonResponse> {
+export function getLivePredictionNow(): Promise<LiveCarbonResponse> {
   return apiRequest<LiveCarbonResponse>({
     url: "/carbon/now",
     method: "GET",
