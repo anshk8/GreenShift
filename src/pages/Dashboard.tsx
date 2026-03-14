@@ -93,12 +93,11 @@ export default function Dashboard() {
       }, 0) / WINDOW_HOURS;
 
       const startUtc = block[0].timestamp;
-      const endUtcDate = new Date(block[WINDOW_HOURS - 1].timestamp);
-      endUtcDate.setHours(endUtcDate.getHours() + 1);
+      const endUtc = block[WINDOW_HOURS - 1].timestamp + 60 * 60 * 1000; // add 1 hour in UTC
 
       const candidate = {
         startLabel: toTorontoHour(startUtc),
-        endLabel: endUtcDate.toLocaleTimeString("en-US", {
+        endLabel: new Date(endUtc).toLocaleTimeString("en-US", {
           hour: "numeric",
           minute: "2-digit",
           hour12: true,
