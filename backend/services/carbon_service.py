@@ -72,13 +72,6 @@ def _compute_carbon_intensity(df: pd.DataFrame) -> list[float]:
     Raises:
         ValueError: If the DataFrame has fewer than 168 rows after sorting.
     """
-    # Normalise column names: strip whitespace, lower-case for matching
-    fuel_cols = {
-        col: col.strip()
-        for col in df.columns
-        if col.strip() not in ("Interval Start", "Interval End", "interval_start_utc")
-    }
-
     # Identify the timestamp column (gridstatus may name it differently)
     ts_col = next(
         (c for c in df.columns if "interval start" in c.lower() or "interval_start" in c.lower()),
