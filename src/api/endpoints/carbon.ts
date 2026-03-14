@@ -3,7 +3,7 @@
  * API wrapper for the fast, model-free live carbon intensity endpoint.
  */
 
-import apiFetch from "./client";
+import apiRequest from "../client";
 
 export interface LiveCarbonResponse {
   timestamp: string;
@@ -14,5 +14,8 @@ export interface LiveCarbonResponse {
 
 /** GET /carbon/now — actual current carbon intensity, no ML, ~2s response */
 export function getLiveCarbonNow(): Promise<LiveCarbonResponse> {
-  return apiFetch<LiveCarbonResponse>("/carbon/now");
+  return apiRequest<LiveCarbonResponse>({
+    url: "/carbon/now",
+    method: "GET",
+  });
 }
