@@ -26,13 +26,18 @@ export interface Forecast24hResponse {
   points: ForecastPoint[];
 }
 
-export function getForecast24h(plan: PricePlan = "TOU", tierLevel = 1): Promise<Forecast24hResponse> {
+export function getForecast24h(
+  plan: PricePlan = "TOU",
+  tierLevel = 1,
+  startLocalDate?: string,
+): Promise<Forecast24hResponse> {
   return apiRequest<Forecast24hResponse>({
     url: "/predict/next-24h",
     method: "GET",
     params: {
       plan,
       tier_level: tierLevel,
+      start_local_date: startLocalDate,
     },
   });
 }
