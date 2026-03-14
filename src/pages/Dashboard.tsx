@@ -8,6 +8,15 @@ import { useCurrentPrice } from "@/hooks/useCurrentPrice";
 import { useForecast24h } from "@/hooks/useForecast24h";
 import type { PricePlan } from "@/api/endpoints/price";
 import {
+  buildScoredWindows,
+  classifyWindowsByScore,
+  DEFAULT_CARBON_WEIGHT,
+  DEFAULT_PRICE_WEIGHT,
+  formatHourLabel,
+  pickBestWindow,
+  TORONTO_TIMEZONE,
+} from "@/lib/forecastScoring";
+import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   Cell,
 } from "recharts";
@@ -16,30 +25,20 @@ import { useMemo } from "react";
 
 const carbonColor = (val: number) => val < 50 ? "#22c55e" : val < 100 ? "#eab308" : "#ef4444";
 
-const CARBON_WEIGHT = 0.7;
-const PRICE_WEIGHT = 0.3;
 const WINDOW_HOURS = 2;
-const TORONTO_TIMEZONE = "America/Toronto";
-
-const normalize = (value: number, min: number, max: number): number => {
-  if (max === min) return 0.5;
-  return (value - min) / (max - min);
-};
-
-const toTorontoHour = (isoUtc: string): string => {
-  return new Date(isoUtc).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    timeZone: TORONTO_TIMEZONE,
-  });
-};
+const FORECAST_WINDOW_HOURS = 3;
 
 const CustomBarTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload) return null;
+  const point = payload[0]?.payload;
   const carbon = payload.find((p: any) => p.dataKey === "carbon")?.value;
   const price = payload.find((p: any) => p.dataKey === "price")?.value;
-  const status = carbon < 50 ? "✅ Great time" : carbon < 100 ? "⚠️ Moderate" : "❌ Avoid";
+  const usageStatus = point?.usage_status as "GOOD" | "MODERATE" | "BAD" | undefined;
+  const status = usageStatus === "GOOD"
+    ? "✅ Good time"
+    : usageStatus === "BAD"
+      ? "❌ Bad time"
+      : "⚠️ Moderate time";
   return (
     <div className="bg-card border border-border rounded-xl p-3 shadow-lg text-sm">
       <p className="font-semibold">{label}</p>
@@ -60,60 +59,35 @@ export default function Dashboard() {
   const { data: priceData, loading: priceLoading, error: priceError, refresh: refreshPrice } = useCurrentPrice(selectedPlan);
   const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h(selectedPlan);
 
+  const hourlyStatusByTimestamp = useMemo(() => {
+    const points = forecastData?.points ?? [];
+    const windows = buildScoredWindows(points, {
+      windowHours: FORECAST_WINDOW_HOURS,
+      stepHours: FORECAST_WINDOW_HOURS,
+      carbonWeight: DEFAULT_CARBON_WEIGHT,
+      priceWeight: DEFAULT_PRICE_WEIGHT,
+      timeZone: TORONTO_TIMEZONE,
+    });
+    const classified = classifyWindowsByScore(windows);
+
+    const map: Record<string, "GOOD" | "MODERATE" | "BAD"> = {};
+    points.forEach((p, i) => {
+      const windowIndex = Math.floor(i / FORECAST_WINDOW_HOURS);
+      map[p.timestamp] = classified[windowIndex]?.status ?? "MODERATE";
+    });
+    return map;
+  }, [forecastData]);
+
   const bestWindow = useMemo(() => {
     const points = forecastData?.points ?? [];
-    if (points.length < WINDOW_HOURS) return null;
-
-    const carbonValues = points.map((p) => p.predicted_carbon);
-    const priceValues = points.map((p) => p.predicted_price_cents_per_kwh);
-
-    const minCarbon = Math.min(...carbonValues);
-    const maxCarbon = Math.max(...carbonValues);
-    const minPrice = Math.min(...priceValues);
-    const maxPrice = Math.max(...priceValues);
-
-    let best: {
-      startLabel: string;
-      endLabel: string;
-      avgCarbon: number;
-      avgPrice: number;
-      score: number;
-    } | null = null;
-
-    for (let i = 0; i <= points.length - WINDOW_HOURS; i += 1) {
-      const block = points.slice(i, i + WINDOW_HOURS);
-
-      const avgCarbon = block.reduce((sum, p) => sum + p.predicted_carbon, 0) / WINDOW_HOURS;
-      const avgPrice = block.reduce((sum, p) => sum + p.predicted_price_cents_per_kwh, 0) / WINDOW_HOURS;
-
-      const avgScore = block.reduce((sum, p) => {
-        const carbonNorm = normalize(p.predicted_carbon, minCarbon, maxCarbon);
-        const priceNorm = normalize(p.predicted_price_cents_per_kwh, minPrice, maxPrice);
-        return sum + (CARBON_WEIGHT * carbonNorm + PRICE_WEIGHT * priceNorm);
-      }, 0) / WINDOW_HOURS;
-
-      const startUtc = block[0].timestamp;
-      const endUtc = block[WINDOW_HOURS - 1].timestamp + 60 * 60 * 1000; // add 1 hour in UTC
-
-      const candidate = {
-        startLabel: toTorontoHour(startUtc),
-        endLabel: new Date(endUtc).toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-          timeZone: TORONTO_TIMEZONE,
-        }),
-        avgCarbon,
-        avgPrice,
-        score: avgScore,
-      };
-
-      if (!best || candidate.score < best.score) {
-        best = candidate;
-      }
-    }
-
-    return best;
+    const windows = buildScoredWindows(points, {
+      windowHours: WINDOW_HOURS,
+      stepHours: 1,
+      carbonWeight: DEFAULT_CARBON_WEIGHT,
+      priceWeight: DEFAULT_PRICE_WEIGHT,
+      timeZone: TORONTO_TIMEZONE,
+    });
+    return pickBestWindow(windows);
   }, [forecastData]);
 
   //For Verifying the data
@@ -129,10 +103,11 @@ export default function Dashboard() {
   // }
 
   const chartData = (forecastData?.points ?? []).map(p => ({
-    label: new Date(p.timestamp).toLocaleTimeString("en-US", { hour: "numeric", hour12: true, timeZone: TORONTO_TIMEZONE }),
+    label: formatHourLabel(p.timestamp, TORONTO_TIMEZONE, false),
     carbon: Math.round(p.predicted_carbon),
     price: p.predicted_price_cents_per_kwh,
     price_period: p.price_period,
+    usage_status: hourlyStatusByTimestamp[p.timestamp],
   }));
 
   const carbon = liveData?.carbon_intensity ?? null;
