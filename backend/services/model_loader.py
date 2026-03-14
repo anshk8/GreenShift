@@ -8,19 +8,20 @@ and exposes it via get_model() so routes never pay the loading cost.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 import joblib
 
 logger = logging.getLogger(__name__)
 
-# Resolve the .pkl path relative to this file so the service works regardless
-# of the working directory uvicorn is launched from.
+# Model path can be configured via env var to avoid hardcoding in code.
+# If not set, we use the existing project default location.
+_MODEL_PATH_ENV = os.getenv("GRIDSHIFT_MODEL_PATH")
 _MODEL_PATH = (
-    Path(__file__).resolve().parents[2]  # repo root: GreenShift/
-    / "MachineLearning"
-    / "model"
-    / "gridshift_model.pkl"
+    Path(_MODEL_PATH_ENV)
+    if _MODEL_PATH_ENV
+    else Path(__file__).resolve().parents[2] / "MachineLearning" / "model" / "gridshift_model.pkl"
 )
 
 # Module-level singleton — populated during the FastAPI lifespan startup event.

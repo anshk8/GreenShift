@@ -11,49 +11,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import httpx
 from fastapi import APIRouter, HTTPException
 
 from schemas.prediction import PredictionRequest, PredictionResponse
-from services.carbon_service import predict_carbon
-from utils.weather import get_current_weather
+from services.prediction_service import build_prediction_response
 
 router = APIRouter(tags=["Predictions"])
-
-
-async def _run_prediction(
-    timestamp: datetime,
-    temperature: float | None,
-    wind_speed: float | None,
-) -> PredictionResponse:
-    """Shared helper: fills in missing weather, calls predict_carbon, builds response."""
-    if temperature is None or wind_speed is None:
-        try:
-            weather = await get_current_weather()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Weather provider unavailable: {exc}",
-            ) from exc
-
-        temperature = temperature if temperature is not None else weather["temperature"]
-        wind_speed = wind_speed if wind_speed is not None else weather["wind_speed"]
-
-    try:
-        result = await predict_carbon(timestamp, temperature, wind_speed)
-    except ValueError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    predicted = result["predicted_carbon"]
-
-    return PredictionResponse(
-        timestamp=timestamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        predicted_carbon=predicted,
-        horizon=result["horizon"],
-        recommendation=result["recommendation"],
-    )
 
 
 @router.get(
@@ -68,7 +31,12 @@ async def _run_prediction(
 )
 async def predict_now() -> PredictionResponse:
     timestamp = datetime.now(timezone.utc)
-    return await _run_prediction(timestamp, None, None)
+    try:
+        return await build_prediction_response(timestamp, None, None)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post(
@@ -84,4 +52,9 @@ async def predict_now() -> PredictionResponse:
 )
 async def predict(body: PredictionRequest) -> PredictionResponse:
     timestamp = body.timestamp or datetime.now(timezone.utc)
-    return await _run_prediction(timestamp, body.temperature, body.wind_speed)
+    try:
+        return await build_prediction_response(timestamp, body.temperature, body.wind_speed)
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
