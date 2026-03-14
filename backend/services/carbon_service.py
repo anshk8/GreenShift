@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 
 import gridstatus
@@ -107,6 +108,48 @@ def _get_recommendation(carbon: float) -> str:
     return "🔴 High carbon — delay charging if possible"
 
 
+# Public helper for other services that need recommendation text.
+def get_carbon_recommendation(carbon: float) -> str:
+    return _get_recommendation(carbon)
+
+
+# ---------- IESO history cache (5-minute TTL) ----------
+_carbon_history_cache: list[float] | None = None
+_carbon_history_cache_time: float = 0.0
+_CARBON_HISTORY_TTL = 5 * 60  # seconds
+
+
+# Fetches and computes the latest 168-hour carbon history once.
+# Used by both single-point prediction and 24h forecast services.
+async def get_recent_carbon_history() -> list[float]:
+    global _carbon_history_cache, _carbon_history_cache_time
+
+    now = time.monotonic()
+    if _carbon_history_cache is not None and (now - _carbon_history_cache_time) < _CARBON_HISTORY_TTL:
+        logger.debug("Returning cached IESO carbon history (%.0fs old)", now - _carbon_history_cache_time)
+        return _carbon_history_cache
+
+    loop = asyncio.get_running_loop()
+    fuel_df = await loop.run_in_executor(None, _fetch_fuel_mix_sync)
+    result = _compute_carbon_intensity(fuel_df)
+    _carbon_history_cache = result
+    _carbon_history_cache_time = now
+    return result
+
+
+# Predicts carbon for a single timestamp using precomputed history.
+# Used by forecast service to avoid refetching IESO data 24 times.
+def predict_carbon_from_history(
+    timestamp: datetime,
+    temperature: float,
+    wind_speed: float,
+    recent_carbon: list[float],
+) -> float:
+    features_df = build_features(timestamp, temperature, wind_speed, recent_carbon)
+    model = get_model()
+    return float(model.predict(features_df)[0])
+
+
 # Main prediction service function.
 # Used by backend/routes/predict.py to power GET /predict/now and POST /predict.
 async def predict_carbon(
@@ -129,17 +172,13 @@ async def predict_carbon(
         ValueError: If the IESO API returns insufficient historical data.
         RuntimeError: If the model has not been loaded yet.
     """
-    loop = asyncio.get_running_loop()
-
-    # Offload the blocking gridstatus network call to a thread pool
-    fuel_df = await loop.run_in_executor(None, _fetch_fuel_mix_sync)
-
-    recent_carbon = _compute_carbon_intensity(fuel_df)
-
-    features_df = build_features(timestamp, temperature, wind_speed, recent_carbon)
-
-    model = get_model()
-    predicted_carbon = float(model.predict(features_df)[0])
+    recent_carbon = await get_recent_carbon_history()
+    predicted_carbon = predict_carbon_from_history(
+        timestamp=timestamp,
+        temperature=temperature,
+        wind_speed=wind_speed,
+        recent_carbon=recent_carbon,
+    )
 
     recommendation = _get_recommendation(predicted_carbon)
 

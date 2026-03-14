@@ -18,7 +18,7 @@ import gridstatus
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from backend.services.carbon_service import EMISSION_FACTORS
+from utils.constants import EMISSION_FACTORS
 
 logger = logging.getLogger(__name__)
 
