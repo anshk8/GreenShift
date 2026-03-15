@@ -127,7 +127,7 @@ export interface ActiveHoursFilter {
   endHour: number; // exclusive, 1–24 (endHour > startHour)
 }
 
-// Typical energy consumption per appliance cycle, in kWh/hr 
+// Typical energy consumption per appliance cycle, in kWh/hr FROM ENERGY STAR
 export const DEFAULT_TASK_KW: Record<string, number> = {
   "Laundry": 2.5,
   "Dishwasher": 1.0,

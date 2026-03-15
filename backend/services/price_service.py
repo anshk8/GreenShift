@@ -17,7 +17,7 @@ from schemas.price import CurrentPriceResponse
 TORONTO_TZ = ZoneInfo("America/Toronto")
 ON_HOLIDAYS = holidays.Canada(prov="ON")
 
-# OEB commodity rates in cents/kWh (as configured for this app).
+# OEB (Ontario Energy Board) commodity rates in cents/kWh (as configured for this app).
 # Time-of-Use (TOU) and Ultra-Low Overnight (ULO) are electricity pricing plans in Ontario.
 # TOU charges different rates based on peak demand times (on-peak, mid-peak, off-peak),
 # while ULO provides a very low rate between 11 p.m. and 7 a.m., ideal for overnight
