@@ -20,12 +20,12 @@ export function useLiveCarbon(): UseLiveCarbonResult {
   const query = useQuery<LiveCarbonResponse, Error>({
     queryKey: ["live-carbon-now"],
     queryFn: getLivePredictionNow,
-    staleTime: 0,
+    staleTime: POLL_INTERVAL_MS,
     gcTime: 30 * 60 * 1000,
     refetchInterval: POLL_INTERVAL_MS,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
-    refetchOnMount: "always",
+    refetchOnMount: false,
   });
 
   return {
