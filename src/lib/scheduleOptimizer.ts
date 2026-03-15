@@ -75,6 +75,51 @@ export interface OptimizedTaskResult {
   roast: string;
 }
 
+export interface CommittedTask {
+  id: string;
+  task: string;
+  emoji: string;
+  scheduledAt: string;
+  carbonGco2PerKwh: number;
+  pricePerKwh: number;
+  kwhUsed: number;
+  savingsDollars: number;
+  co2SavingsGrams: number;
+  committedAt: string;
+}
+
+const ACTIVITY_STORAGE_KEY = "greenshift-activity";
+
+export function getActivity(): CommittedTask[] {
+  try {
+    const raw = localStorage.getItem(ACTIVITY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed as CommittedTask[];
+  } catch {
+    return [];
+  }
+}
+
+export function commitTask(task: CommittedTask): void {
+  try {
+    const existing = getActivity();
+    const updated = [task, ...existing];
+    localStorage.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage failures (private mode/quota/etc.) and keep app functional.
+  }
+}
+
+export function clearActivity(): void {
+  try {
+    localStorage.removeItem(ACTIVITY_STORAGE_KEY);
+  } catch {
+    // Ignore storage failures (private mode/quota/etc.).
+  }
+}
+
 // The user's allowed scheduling window within a day (24-hour integers).
 // E.g. { startHour: 8, endHour: 22 } means 8:00 AM up to (not including) 10:00 PM.
 export interface ActiveHoursFilter {
@@ -83,7 +128,7 @@ export interface ActiveHoursFilter {
 }
 
 // Typical energy consumption per appliance cycle, in kWh/hr 
-const DEFAULT_TASK_KW: Record<string, number> = {
+export const DEFAULT_TASK_KW: Record<string, number> = {
   "Laundry": 2.5,
   "Dishwasher": 1.0,
   "EV Charging": 7.2, 

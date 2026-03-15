@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { appliances } from "@/data/mockData";
 import { useForecast24h } from "@/hooks/useForecast24h";
 import {
+  commitTask,
+  DEFAULT_TASK_KW,
   optimizeScheduleTasks,
   getScopedForecastPoints,
   nextFullHourBoundaryMs,
@@ -143,6 +145,27 @@ export default function Schedule() {
   const optimize = () => {
     const optimized = optimizeScheduleTasks(forecastData?.points ?? [], selected, "24");
     setResults(optimized);
+  };
+
+  const commitScheduledTask = (r: OptimizedTaskResult) => {
+    const kwhUsed = r.task.duration * (DEFAULT_TASK_KW[r.task.name] ?? 0.8);
+    commitTask({
+      id: `${Date.now()}-${r.task.name.replace(/\s+/g, "-").toLowerCase()}`,
+      task: r.task.name,
+      emoji: r.task.emoji,
+      scheduledAt: r.runAt,
+      carbonGco2PerKwh: r.carbon,
+      pricePerKwh: r.price,
+      kwhUsed,
+      savingsDollars: r.savingsDollars,
+      co2SavingsGrams: r.co2SavingsGrams,
+      committedAt: new Date().toISOString(),
+    });
+
+    toast({
+      title: `${r.task.emoji} ${r.task.name} committed!`,
+      description: `Scheduled for ${r.runAt}`,
+    });
   };
 
   return (
@@ -385,8 +408,13 @@ export default function Schedule() {
                   {r.roast}
                 </p>
 
-                <Button variant="greenOutline" size="sm" className="mt-3">
-                  Add to Calendar
+                <Button
+                  variant="greenOutline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => commitScheduledTask(r)}
+                >
+                  ✅ Add to Calendar
                 </Button>
               </CardContent>
             </Card>

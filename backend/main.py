@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from routes.impact import router as impact_router
 from routes.price import router as price_router
 from routes.predict import router as predict_router
 from services.model_loader import load_model, get_model
@@ -40,6 +41,7 @@ from routes.carbon import router as carbon_router
 app.include_router(predict_router, prefix="/api")
 app.include_router(carbon_router, prefix="/api")
 app.include_router(price_router, prefix="/api")
+app.include_router(impact_router, prefix="/api")
 
 
 @app.get("/health")
