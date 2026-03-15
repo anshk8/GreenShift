@@ -70,7 +70,7 @@ export default function AIRoastBanner({
               <p className="text-sm text-foreground/90">{data.window_insight}</p>
               <p className="text-sm font-medium text-primary">{data.action}</p>
               <p className="text-[11px] text-muted-foreground mt-1">
-                Multi-agent by {data.agents.join(" -> ")} ({data.model})
+                Multi-agent by {data.model}
               </p>
             </div>
           ) : (

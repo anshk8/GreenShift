@@ -1,6 +1,6 @@
 """
-services/model_loader.py
-~~~~~~~~~~~~~~~~~~~~~~~~
+utils/model_loader.py
+~~~~~~~~~~~~~~~~~~~~~
 Loads the GridShift ML model once at application startup using joblib
 and exposes it via get_model() so routes never pay the loading cost.
 """

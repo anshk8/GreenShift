@@ -9,9 +9,9 @@ import {
   formatHourLabel,
   TORONTO_TIMEZONE,
 } from "@/lib/forecastScoring";
-import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
-} from "recharts";
+import ForecastCarbonPriceChart, {
+  type ForecastChartPoint,
+} from "@/data_visualization/ForecastCarbonPriceChart";
 import { useMemo } from "react";
 
 const WINDOW_HOURS = 3;
@@ -22,19 +22,6 @@ const HIGH_WIND_THRESHOLD_KMH = 20;
 // - set to "YYYY-MM-DD" (Toronto local date) to simulate that day
 //const DEBUG_SIMULATION_DATE: string | undefined = "2025-04-21";
 const DEBUG_SIMULATION_DATE: string | undefined = undefined;
-
-const ForecastTooltip = ({ active, payload }: any) => {
-  if (!active || !payload?.length) return null;
-  const d = payload[0]?.payload;
-  return (
-    <div className="bg-card border border-border rounded-xl p-3 shadow-lg text-sm">
-      <p className="font-semibold">{d.label}</p>
-      <p>Predicted carbon: {d.carbon?.toFixed(1)} gCO₂/kWh</p>
-      <p>Estimated price: {d.price?.toFixed(1)}¢/kWh</p>
-      <p>{d.price_period}</p>
-    </div>
-  );
-};
 
 export default function Forecast() {
   const { data: forecastData, loading: forecastLoading, error: forecastError } = useForecast24h(
@@ -97,7 +84,7 @@ export default function Forecast() {
     ];
   }, [forecastData]);
 
-  const chartData = useMemo(() => {
+  const chartData = useMemo<ForecastChartPoint[]>(() => {
     return (forecastData?.points ?? []).map((p) => ({
       label: formatHourLabel(p.timestamp, TORONTO_TIMEZONE, false),
       carbon: p.predicted_carbon,
@@ -126,9 +113,8 @@ export default function Forecast() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="pt-5">
         <h1 className="text-2xl font-bold text-foreground">24-Hour Forecast</h1>
-        <p className="text-sm text-muted-foreground">Machine learning predictions for Ontario's grid with estimated electricity prices.</p>
         {DEBUG_SIMULATION_DATE ? (
           <p className="text-xs text-primary mt-1">Simulation mode: showing TOU forecast for {DEBUG_SIMULATION_DATE} (Toronto local date).</p>
         ) : (
@@ -136,28 +122,11 @@ export default function Forecast() {
         )}
       </div>
 
-      <Card className="rounded-2xl shadow-sm border-border">
-        <CardContent className="pt-6">
-          {forecastLoading && !forecastData ? (
-            <div className="animate-pulse h-[380px] bg-muted rounded-xl" />
-          ) : forecastError ? (
-            <p className="text-sm text-destructive py-4">{forecastError}</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={380}>
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(141,79%,85%)" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={2} />
-                <YAxis yAxisId="carbon" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="price" orientation="right" tick={{ fontSize: 11 }} />
-                <Tooltip content={<ForecastTooltip />} />
-                <Legend />
-                <Line yAxisId="carbon" type="monotone" dataKey="carbon" stroke="#16a34a" strokeWidth={2} name="Carbon (gCO₂/kWh)" dot={false} />
-                <Line yAxisId="price" type="monotone" dataKey="price" stroke="#3b82f6" strokeWidth={2} name="Price (¢/kWh)" dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
+      <ForecastCarbonPriceChart
+        loading={forecastLoading}
+        error={forecastError}
+        data={chartData}
+      />
 
       {/* 3-Hour Usage Windows */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -170,7 +139,6 @@ export default function Forecast() {
                 <Badge variant={w.variant}>{w.price.toFixed(1)}¢/kWh</Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-2">{w.status} time for use</p>
-              <p className="text-xs text-muted-foreground">Weighted score: {(w.score * 100).toFixed(1)} / 100</p>
             </CardContent>
           </Card>
         ))}
