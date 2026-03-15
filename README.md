@@ -40,7 +40,7 @@ Without the machine learning model, no data or 24h carbon intensity predictions 
 Two independent sources were collected and merged into a single
 hourly dataset spanning **January 2022 → December 2025**
 
-**1. Ontario IESO Grid Data**: With the `gridstatus` Python library
+**1. Ontario Independent Electricity System Operator (IESO) Grid Data**: With the `gridstatus` Python library
 Pulled directly from IESO's public reports at
 `reports-public.ieso.ca`. Each row shows us how much MegaWatts (MW) was used by different sources for each hour. The fuel types include (Nuclear, Hydro, Wind, Solar, Gas, BioFuel and OTHER).
 
