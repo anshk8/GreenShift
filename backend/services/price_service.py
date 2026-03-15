@@ -18,9 +18,10 @@ TORONTO_TZ = ZoneInfo("America/Toronto")
 ON_HOLIDAYS = holidays.Canada(prov="ON")
 
 # OEB commodity rates in cents/kWh (as configured for this app).
-'''
-Time-of-Use (TOU) and Ultra-Low Overnight (ULO) are electricity pricing plans in Ontario. TOU charges different rates based on peak demand times (on-peak, mid-peak, off-peak), while ULO provides a very low rate between 11 p.m. and 7 a.m., ideal for overnight EV charging, at the cost of higher rates during late afternoon peak hours
-'''
+# Time-of-Use (TOU) and Ultra-Low Overnight (ULO) are electricity pricing plans in Ontario.
+# TOU charges different rates based on peak demand times (on-peak, mid-peak, off-peak),
+# while ULO provides a very low rate between 11 p.m. and 7 a.m., ideal for overnight
+# EV charging, at the cost of higher rates during late afternoon peak hours.
 TOU_RATES = {
     "off_peak": 9.8,
     "mid_peak": 15.7,
