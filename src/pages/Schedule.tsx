@@ -27,6 +27,19 @@ import { useToast } from "@/hooks/use-toast";
 //const DEBUG_SIMULATION_DATE: string | undefined = "2025-04-21";
 const DEBUG_SIMULATION_DATE: string | undefined = undefined;
 
+const DEFAULT_TASK_KW_FALLBACK = 0.8;
+
+const getTaskKwhUsed = (task: SchedulableTask): number => {
+  if (typeof (task as any).kwhEstimate === "number") {
+    return (task as any).kwhEstimate as number;
+  }
+
+  const kw = DEFAULT_TASK_KW[task.name];
+  const effectiveKw = typeof kw === "number" ? kw : DEFAULT_TASK_KW_FALLBACK;
+
+  return task.duration * effectiveKw;
+};
+
 type AvailabilityWindow = {
   minFromMs: number;
   maxUntilMs: number;
@@ -148,7 +161,7 @@ export default function Schedule() {
   };
 
   const commitScheduledTask = (r: OptimizedTaskResult) => {
-    const kwhUsed = r.task.duration * (DEFAULT_TASK_KW[r.task.name] ?? 0.8);
+    const kwhUsed = getTaskKwhUsed(r.task);
     commitTask({
       id: `${Date.now()}-${r.task.name.replace(/\s+/g, "-").toLowerCase()}`,
       task: r.task.name,
