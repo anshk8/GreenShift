@@ -70,7 +70,8 @@ export default function Impact() {
     let runningCo2 = 0;
     const savingsOverTimeCumulative: SavingsPoint[] = dayKeys.map((key) => {
       const bucket = byDay.get(key);
-      const dayDate = new Date(key);
+      const [yearStr, monthStr, dayStr] = key.split("-");
+      const dayDate = new Date(Number(yearStr), Number(monthStr) - 1, Number(dayStr));
       const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(dayDate);
       const dailyMoney = bucket?.money ?? 0;
       const dailyCo2 = bucket?.co2Kg ?? 0;
