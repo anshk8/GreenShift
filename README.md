@@ -163,8 +163,6 @@ uvicorn main:app --reload --port 8000
 
 ### 3. Frontend
 ```bash
-cd frontend
-
 npm install
 npm run dev
 ```
