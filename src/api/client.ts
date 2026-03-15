@@ -10,7 +10,7 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000/api";
 const apiClient = axios.create({
   baseURL: BASE_URL,
   headers: { "Content-Type": "application/json" },
-  timeout: 10000,
+  timeout: 20000,
 });
 
 function extractApiErrorMessage(error: unknown): string {

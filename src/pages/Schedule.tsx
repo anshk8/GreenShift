@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { appliances } from "@/data/mockData";
+import { appliances } from "@/data/Data";
 import { useForecast24h } from "@/hooks/useForecast24h";
 import {
+  commitTask,
+  DEFAULT_TASK_KW,
   optimizeScheduleTasks,
   getScopedForecastPoints,
   nextFullHourBoundaryMs,
@@ -24,6 +26,19 @@ import { useToast } from "@/hooks/use-toast";
 
 //const DEBUG_SIMULATION_DATE: string | undefined = "2025-04-21";
 const DEBUG_SIMULATION_DATE: string | undefined = undefined;
+
+const DEFAULT_TASK_KW_FALLBACK = 0.8;
+
+const getTaskKwhUsed = (task: SchedulableTask): number => {
+  if (typeof (task as any).kwhEstimate === "number") {
+    return (task as any).kwhEstimate as number;
+  }
+
+  const kw = DEFAULT_TASK_KW[task.name];
+  const effectiveKw = typeof kw === "number" ? kw : DEFAULT_TASK_KW_FALLBACK;
+
+  return task.duration * effectiveKw;
+};
 
 type AvailabilityWindow = {
   minFromMs: number;
@@ -143,6 +158,27 @@ export default function Schedule() {
   const optimize = () => {
     const optimized = optimizeScheduleTasks(forecastData?.points ?? [], selected, "24");
     setResults(optimized);
+  };
+
+  const commitScheduledTask = (r: OptimizedTaskResult) => {
+    const kwhUsed = getTaskKwhUsed(r.task);
+    commitTask({
+      id: `${Date.now()}-${r.task.name.replace(/\s+/g, "-").toLowerCase()}`,
+      task: r.task.name,
+      emoji: r.task.emoji,
+      scheduledAt: r.runAt,
+      carbonGco2PerKwh: r.carbon,
+      pricePerKwh: r.price,
+      kwhUsed,
+      savingsDollars: r.savingsDollars,
+      co2SavingsGrams: r.co2SavingsGrams,
+      committedAt: new Date().toISOString(),
+    });
+
+    toast({
+      title: `${r.task.emoji} ${r.task.name} committed!`,
+      description: `Scheduled for ${r.runAt}`,
+    });
   };
 
   return (
@@ -386,7 +422,7 @@ export default function Schedule() {
                 </p>
 
                 <Button variant="greenOutline" size="sm" className="mt-3">
-                  Add to Calendar
+                  ✅ Add to Calendar
                 </Button>
               </CardContent>
             </Card>
