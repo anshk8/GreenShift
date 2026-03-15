@@ -47,7 +47,7 @@ Pulled directly from IESO's public reports at
 
 **2. Toronto Weather Data**: After the IESO I needed weather data through the Open-Meteo historical archive API. The two factors I took of data included the hourly temperature (°C) and wind speed (km/h) for Toronto over the same date range. Weather explains a large share of carbon variance:
 - **High temperature** → more AC → gas peakers fire → dirty grid
-- **High wind speed** → more 
+- **High wind speed** → more wind generation → cleaner grid → lower carbon intensity
 
 
 **3. Feature Engineering**: After merging both IESO and weather data on their timestamp, 14 features were built for the model 
