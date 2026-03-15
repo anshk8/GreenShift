@@ -9,6 +9,7 @@ import {
 interface UseGridInsightResult {
   data: GridInsightResponse | null;
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   refresh: () => void;
 }
@@ -39,7 +40,8 @@ export function useGridInsight(payload: GridInsightRequest | null): UseGridInsig
 
   return {
     data: query.data ?? null,
-    loading: query.isLoading || query.isFetching,
+    loading: query.isLoading,
+    refreshing: query.isFetching,
     error: query.error?.message ?? null,
     refresh: () => {
       void query.refetch();
