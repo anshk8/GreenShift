@@ -30,12 +30,12 @@ export function useGridInsight(payload: GridInsightRequest | null): UseGridInsig
       return getLiveGridInsight(payload);
     },
     enabled: Boolean(payload),
-    staleTime: 0,
+    staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchInterval: 5 * 60 * 1000,
-    refetchIntervalInBackground: true,
-    refetchOnWindowFocus: true,
-    refetchOnMount: "always",
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 
   return {
