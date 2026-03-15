@@ -26,14 +26,7 @@ class RailtracksClient:
         return key
 
     async def call_structured(self, *, system_message: str, user_message: str, output_schema: type):
-        self._resolve_openai_key()
-
-        try:
-            import railtracks as rt
-        except ImportError as exc:
-            raise RuntimeError(
-                "Railtracks is not installed. Add 'railtracks' to backend requirements and install dependencies."
-            ) from exc
+        rt = self.get_runtime()
 
         agent = rt.agent_node(
             llm=rt.llm.OpenAILLM(self.config.model),
@@ -43,6 +36,18 @@ class RailtracksClient:
 
         result = await rt.call(agent, user_message)
         return result.structured
+
+    def get_runtime(self):
+        self._resolve_openai_key()
+
+        try:
+            import railtracks as rt
+        except ImportError as exc:
+            raise RuntimeError(
+                "Railtracks is not installed. Add 'railtracks' to backend requirements and install dependencies."
+            ) from exc
+
+        return rt
 
 
 railtracks_client = RailtracksClient()

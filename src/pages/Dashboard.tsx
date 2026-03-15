@@ -6,6 +6,7 @@ import AIRoastBanner from "@/components/AIRoastBanner";
 import { useLiveCarbon } from "@/hooks/useLiveCarbon";
 import { useCurrentPrice } from "@/hooks/useCurrentPrice";
 import { useForecast24h } from "@/hooks/useForecast24h";
+import { appliances } from "@/data/Data";
 import type { PricePlan } from "@/api/endpoints/price";
 import {
   buildScoredWindows,
@@ -156,7 +157,7 @@ export default function Dashboard() {
                 <p className="text-sm text-muted-foreground">gCO₂/kWh</p>
                 <Badge variant={badgeVariant} className="mt-2">{badgeLabel}</Badge>
                 <p className="text-xs text-muted-foreground mt-2">
-                  {minutesAgo !== null ? `Updated ${minutesAgo}m ago · ` : ""}refreshes every 5 min
+                  {minutesAgo !== null ? `Fetched ${minutesAgo}m ago · ` : ""}refreshes every 5 min
                 </p>
                 <p className="text-xs text-muted-foreground">Ontario Grid Carbon Intensity</p>
                 {liveData?.recommendation && (
@@ -219,7 +220,13 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <AIRoastBanner />
+      <AIRoastBanner
+        selectedPlan={selectedPlan}
+        forecastPoints={forecastData?.points ?? []}
+        currentCarbon={carbon}
+        currentPrice={priceData?.current_price_cents_per_kwh ?? null}
+        appliances={appliances.map((a) => a.name)}
+      />
 
       {/* 24-Hour Timeline */}
       <Card className="rounded-2xl shadow-sm border-border">
