@@ -2,11 +2,11 @@
 **By Ansh Kakkar — GenAI Genesis 2026**
 ---
 
-## Inspiration
+# Inspiration
 Lately, it feels like everybody is constantly being asked to choose between affordability and sustainability. We want to live greener lives, but when housing, bills, and daily costs keep rising, it is hard to make "greener" choices if it is also the more expensive one. That is what inspired me to build GreenShift. Using machine learning with Independent Electricity System Operator (IESO) electricity data, weather data, and AI, I created a platform that predicts Ontario’s carbon intensity and electricity price for the next day, then helps users schedule tasks like dishwashing, EV charging and laundry at cleaner and more affordable times. My goal was to show that sustainability does not always have to mean spending more, sometimes it can mean using better information to SAVE MORE!
 
 ---
-## What It Does
+# What It Does
 The main features of GreenShift include the following...
 
 ### ⚡ Live Forecast Dashboard
@@ -33,6 +33,8 @@ real-world equivalencies (trees planted, km not driven, phone charges).
 
 
 ---
+# How I built it
+
 ## Machine Learning Model
 Without the machine learning model, no data or 24h carbon intensity predictions on the website would be possible. So, how did I build it? 
 
@@ -60,7 +62,7 @@ Pulled directly from IESO's public reports at
     - `hour_sin`, `hour_cos`, `month_sin`, `month_cos`
     - `day_of_week`, `is_weekend`, `is_holiday`
 
-### Model Training 
+#### Model Training 
 The model is trained inside `MachineLearning/RegressionModel.ipynb`.
 
 **Algorithm: XGBoost Regression**
@@ -79,7 +81,7 @@ XGBoost (Extreme Gradient Boosting) builds 500 sequential decision trees, where 
 ```
 
 ---
-## Use of Railtracks
+## Use of Railtracks / Railtown
 
 The full pipeline lives in `backend/services/grid_insight_service.py` and the route is at `backend/routes/grid_insight_route.py`. This backend API is called on `src/pages/Dashboard.tsx`
 
@@ -178,25 +180,35 @@ OPENAI_API_KEY=your_openai_api_key_here
 
 ---
 
-# Challenges and Future Improvements
+# Challenges I ran into
 
-Scheduling was trickier than expected, to give an optimized cost and carbon emission plan. To calculate real savings, GreenShift needs to know how much power each appliance actually uses. Since not all users know the kWh rating for each of their appliances, I used a typical estimate per appliance (Dishwasher, Laundry, EV Charger, Pool Pump,
-Water Heater), all sourced and verified from ENERGY STAR data. This allowed my app to still be super representative of realistic savings. Letting users enter their exact appliance specification / exact wattage would be an awesome next step.
+Scheduling was trickier than expected to produce an optimized cost and carbon-emission plan. To calculate real savings, GreenShift needs to know how much power each appliance actually uses. Since not all users know the kWh rating for each of their appliances, I used a typical estimate per appliance (Dishwasher, Laundry, EV Charger, Pool Pump,
+Water Heater), all sourced and verified from ENERGY STAR data. This allowed my app to remain highly representative of real-world savings. I also had to decide on a balance of what would be considered a "good" time and a "bad time". For a good time, I considered lowering carbon emissions by 70% and costs by 30% to find a balance. 
 
-I ran into many problems making my dataset and training the model. The model did not work at first. Early training gave a **negative R²**, which basically means the model was so bad that guessing the average every hour would have been more accurate. The fix was adding lag features. Carbon intensity is repetitive: yesterday's 6PM usually looks like today's 6PM. Once I added `carbon_lag_24h`, rolling averages, and same-hour-last-week features, R² jumped to **0.83**. Finding more relevant data to increase accuracy further would be an awesome next step too!
+I ran into many problems making my dataset and training the model. The model did not work at first. Early training yielded a negative R², which basically means the model was so bad that guessing the average every hour would have been more accurate. The fix was adding lag features. Carbon intensity is repetitive: yesterday's 6 PM usually looks like today's 6 PM. Once I added `carbon_lag_24h`, rolling averages, and same-hour-last-week features, R² jumped to **0.83**. Finding more relevant data to increase accuracy further would be an awesome next step too!
 
-Lastly, the IESO and weather data used are fully real and live. The only fixed part is the emission factors used to convert MW into carbon intensity. Each fuel was given a standard industry average (Gas = 415 gCO₂/kWh, Biofuel = 230, everything clean = 0), based on IEA published values. Since Ontario's grid is about 90% clean energy, carbon intensity mostly comes down to how much gas is running that hour, so these values work well enough. In reality, these emission factors would vary during the day. Despite all this, my model was extremely accurate with an R² of 0.83 and an MAE of 12.09 gCO₂/kWh on unseen data, which can reliably identify the cleanest and most affordable hours of the day. 
+Lastly, the IESO and weather data used are fully real and live. The only "fixed" (still true) component is the set of emission factors used to convert MW to carbon intensity. Each fuel was assigned a standard industry average (Gas = 415 gCO₂/kWh, Biofuel = 230 gCO₂/kWh, everything clean = 0 gCO₂/kWh), based on IEA-published values. Since Ontario's grid is about 90% clean energy, carbon intensity mostly depends on how much gas is running that hour, so these values work well enough. In reality, these emission factors would vary during the day. Despite all this, my model was extremely accurate on unseen data, with an R² of 0.83 and an MAE of 12.09 gCO₂/kWh, and it can reliably identify the cleanest and most affordable hours of the day. 
 
 ---
 
-# Accomplishments I'm Proud Of
+# Accomplishments that I'm proud of
 
-My teammate dropped last second, which was genuinely disappointing but it didn't stop me. I tackled this entire hackathon solo, and honestly I'm really satisfied of what came out of it.
+My teammate dropped at the last second, which was genuinely disappointing, but it didn't stop me. I tackled this entire hackathon solo, and honestly, I'm really satisfied with what came out of it.
 
-The biggest win for me is having a **fully working demo** and. not a mockup or concept with hardcoded data. I made a real full-stack app with a trained ML model serving live predictions. Integrating machine learning into a production-style web app was something I had never done end-to-end before and getting it to work was a great learning experience. 
+The biggest win for me is having a **fully working demo** and not a mockup or concept with hardcoded data. I made a real full-stack app with a trained ML model serving live predictions. Integrating machine learning into a production-style web app was something I had never done end-to-end before, and getting it to work was a great learning experience. 
 
 I'm also proud that I built my own dataset from scratch using real Ontario sources (IESO + Open-Meteo) instead of grabbing something off Kaggle. It was harder, but it taught me far more about working with data and feature engineering. 
 
 On the engineering side, the entire web app was built with scalability in mind, proper routes, services, utils, helpers, schemas and components all structured intentionally. I didn't just generate everything and hope for the best. I used proper context engineering, set up the architecture myself and made decisions about how each piece fits together. I couldn't have moved this fast without my best friend Claude Sonnet 4.6 by my side the whole way. 🤝
 
-Lastly, I think this idea I had last minute was unique. Data about when to use electricity and pricing (Hydro Ottawa, Toronto) is available, in super confusing long tables that nobody has time to read. **GreenShift is the first webapp that uses ML predictions into an actionable plan, so anyone can live greener with zero extra effort.** No other app will provide the perfect balance between thinking about affordability and sustainability!
+Lastly, I think this idea I have is unique. Data on when to use electricity and pricing (Hydro Ottawa, Toronto) is available in super-confusing, long tables that nobody has time to read. **GreenShift is the first web app that uses ML predictions into an actionable plan, so anyone can live greener with zero extra effort.** No other app will provide the perfect balance between thinking about affordability and sustainability!
+
+--- 
+
+# What I learned
+I learned what it actually takes to bring machine learning into a full-stack production app. Training a model in a notebook is different from wiring it into an API that a real frontend will use. Also, building my own dataset from raw Ontario sources taught me far more than grabbing something off Kaggle ever would have. It taught me far more about working with data and feature engineering. I also learned how to use Generative AI effectively as a collaborator, not just a code generator. I used proper context engineering to keep a large codebase organized throughout the entire build.
+
+---
+
+# What's next for GreenShift
+GreenShift has a strong foundation, but there's a lot left to build. Allowing users to enter their exact appliance wattage would make savings estimates far more personalized than the current ENERGY STAR averages in Scheduling. I would love to expand the data to other provinces, as our model is currently trained on Toronto weather and fuel_type data. Lastly, I would like to add real user accounts to log impact across sessions.
