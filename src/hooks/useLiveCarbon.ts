@@ -23,7 +23,8 @@ export function useLiveCarbon(): UseLiveCarbonResult {
     staleTime: POLL_INTERVAL_MS,
     gcTime: 30 * 60 * 1000,
     refetchInterval: POLL_INTERVAL_MS,
-    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: true,
     refetchOnMount: false,
   });
 
