@@ -45,13 +45,18 @@ export default function AIRoastBanner({
       <div className="flex items-start gap-3">
         <span className="text-2xl">🤖</span>
         <div>
-          <p className="text-xs font-medium text-muted-foreground mb-1">Live Grid Insight</p>
-          {loading ? (
+          <p className="text-xs font-medium text-muted-foreground mb-1">
+            Live Grid Insight
+            {loading && data && (
+              <span className="ml-2 text-[10px] text-muted-foreground">(Updating…)</span>
+            )}
+          </p>
+          {loading && !data ? (
             <div className="space-y-2">
               <div className="h-4 w-64 bg-muted rounded animate-pulse" />
               <div className="h-4 w-72 bg-muted rounded animate-pulse" />
             </div>
-          ) : error ? (
+          ) : error && !data ? (
             <div className="space-y-2">
               <p className="text-sm text-destructive">{error}</p>
               <Button variant="greenOutline" size="sm" onClick={refresh}>
