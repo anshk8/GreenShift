@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import GridHealthBanner from "@/components/GridHealthBanner";
-import AIRoastBanner from "@/components/AIRoastBanner";
+import AIInsightBanner from "@/components/AIInsightBanner";
 import { useLiveCarbon } from "@/hooks/useLiveCarbon";
 import { useCurrentPrice } from "@/hooks/useCurrentPrice";
 import { useForecast24h } from "@/hooks/useForecast24h";
@@ -17,38 +17,14 @@ import {
   pickBestWindow,
   TORONTO_TIMEZONE,
 } from "@/lib/forecastScoring";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  Cell,
-} from "recharts";
+import DashboardCarbonPriceChart, {
+  type DashboardChartPoint,
+} from "@/data_visualization/DashboardCarbonPriceChart";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMemo } from "react";
 
-const carbonColor = (val: number) => val < 50 ? "#22c55e" : val < 100 ? "#eab308" : "#ef4444";
-
 const WINDOW_HOURS = 2;
 const FORECAST_WINDOW_HOURS = 3;
-
-const CustomBarTooltip = ({ active, payload, label }: any) => {
-  if (!active || !payload) return null;
-  const point = payload[0]?.payload;
-  const carbon = payload.find((p: any) => p.dataKey === "carbon")?.value;
-  const price = payload.find((p: any) => p.dataKey === "price")?.value;
-  const usageStatus = point?.usage_status as "GOOD" | "MODERATE" | "BAD" | undefined;
-  const status = usageStatus === "GOOD"
-    ? "✅ Good time"
-    : usageStatus === "BAD"
-      ? "❌ Bad time"
-      : "⚠️ Moderate time";
-  return (
-    <div className="bg-card border border-border rounded-xl p-3 shadow-lg text-sm">
-      <p className="font-semibold">{label}</p>
-      <p>Carbon: {carbon} gCO₂/kWh</p>
-      <p>Price: {price}¢/kWh{payload[0]?.payload?.price_period ? ` · ${payload[0].payload.price_period}` : ""}</p>
-      <p className="mt-1 font-medium">{status}</p>
-    </div>
-  );
-};
 
 
 export default function Dashboard() {
@@ -103,7 +79,7 @@ export default function Dashboard() {
   //   })));
   // }
 
-  const chartData = (forecastData?.points ?? []).map(p => ({
+  const chartData: DashboardChartPoint[] = (forecastData?.points ?? []).map((p) => ({
     label: formatHourLabel(p.timestamp, TORONTO_TIMEZONE, false),
     carbon: Math.round(p.predicted_carbon),
     price: p.predicted_price_cents_per_kwh,
@@ -220,7 +196,7 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <AIRoastBanner
+      <AIInsightBanner
         selectedPlan={selectedPlan}
         forecastPoints={forecastData?.points ?? []}
         currentCarbon={carbon}
@@ -228,37 +204,11 @@ export default function Dashboard() {
         appliances={appliances.map((a) => a.name)}
       />
 
-      {/* 24-Hour Timeline */}
-      <Card className="rounded-2xl shadow-sm border-border">
-        <CardHeader>
-          <CardTitle className="text-lg font-bold">Next 24 Hours — Carbon & Price Forecast</CardTitle>
-          <p className="text-sm text-muted-foreground">ML-predicted carbon intensity and estimated price · Hover any hour for details</p>
-        </CardHeader>
-        <CardContent>
-          {forecastLoading && !forecastData ? (
-            <div className="animate-pulse h-[350px] bg-muted rounded-xl" />
-          ) : forecastError ? (
-            <div className="text-sm text-destructive py-4">{forecastError}</div>
-          ) : (
-            <ResponsiveContainer width="100%" height={350}>
-              <BarChart data={chartData} barGap={2}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(141,79%,85%)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="carbon" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="price" orientation="right" tick={{ fontSize: 11 }} />
-                <Tooltip content={<CustomBarTooltip />} />
-                <Legend />
-                <Bar yAxisId="carbon" dataKey="carbon" name="Carbon Intensity (gCO₂/kWh)" radius={[4, 4, 0, 0]}>
-                  {chartData.map((entry, i) => (
-                    <Cell key={i} fill={carbonColor(entry.carbon)} />
-                  ))}
-                </Bar>
-                <Bar yAxisId="price" dataKey="price" name="Electricity Price (¢/kWh)" fill="#93c5fd" radius={[4, 4, 0, 0]} barSize={8} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
+      <DashboardCarbonPriceChart
+        loading={forecastLoading}
+        error={forecastError}
+        data={chartData}
+      />
 
     </div>
   );

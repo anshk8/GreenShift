@@ -36,7 +36,7 @@ export default function Navbar() {
         <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-sm font-semibold text-primary">
           A
         </div>
-        <span className="text-sm font-medium hidden lg:block">Alex</span>
+        <span className="text-sm font-medium hidden lg:block">Ansh Kakkar</span>
       </div>
     </nav>
   );

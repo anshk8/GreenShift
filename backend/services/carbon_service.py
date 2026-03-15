@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 import gridstatus
 import pandas as pd
 
-from services.model_loader import get_model
+from utils.model_loader import get_model
 from utils.helpers import build_features
 from utils.constants import EMISSION_FACTORS
 

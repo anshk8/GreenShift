@@ -105,7 +105,7 @@ export default function Schedule() {
 
   const canScheduleSelection = (tasks: SchedulableTask[]): boolean => {
     if (!tasks.length) return true;
-    const simulated = optimizeScheduleTasks(forecastData?.points ?? [], tasks, "24");
+    const simulated = optimizeScheduleTasks(rangePoints, tasks, "24");
     return (
       simulated.length === tasks.length &&
       simulated.every((r) => r.runAt !== "No slot available")
@@ -156,7 +156,7 @@ export default function Schedule() {
   };
 
   const optimize = () => {
-    const optimized = optimizeScheduleTasks(forecastData?.points ?? [], selected, "24");
+    const optimized = optimizeScheduleTasks(rangePoints, selected, "24");
     setResults(optimized);
   };
 
@@ -421,7 +421,12 @@ export default function Schedule() {
                   {r.roast}
                 </p>
 
-                <Button variant="greenOutline" size="sm" className="mt-3">
+                <Button
+                  variant="greenOutline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => commitScheduledTask(r)}
+                >
                   ✅ Add to Calendar
                 </Button>
               </CardContent>
