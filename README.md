@@ -2,7 +2,7 @@
 **By Ansh Kakkar — GenAI Genesis 2026**
 ---
 
-## Inspriation
+## Inspiration
 Lately, it feels like everybody is constantly being asked to choose between affordability and sustainability. We want to live greener lives, but when housing, bills, and daily costs keep rising, it is hard to make "greener" choices if it is also the more expensive one. That is what inspired me to build GreenShift. Using machine learning with Independent Electricity System Operator (IESO) electricity data, weather data, and AI, I created a platform that predicts Ontario’s carbon intensity and electricity price for the next day, then helps users schedule tasks like dishwashing, EV charging and laundry at cleaner and more affordable times. My goal was to show that sustainability does not always have to mean spending more, sometimes it can mean using better information to SAVE MORE!
 
 ---
