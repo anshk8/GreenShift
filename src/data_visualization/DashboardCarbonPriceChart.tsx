@@ -45,9 +45,9 @@ const DashboardBarTooltip = ({ active, payload, label }: any) => {
   return (
     <div className="bg-card border border-border rounded-xl p-3 shadow-lg text-sm">
       <p className="font-semibold">{label}</p>
-      <p>Carbon: {carbon} gCO2/kWh</p>
+      <p>Carbon: {carbon} gCO₂/kWh</p>
       <p>
-        Price: {price}c/kWh
+        Price: {price}¢/kWh
         {point?.price_period ? ` · ${point.price_period}` : ""}
       </p>
       <p className="mt-1 font-medium">{status}</p>
@@ -85,7 +85,7 @@ export default function DashboardCarbonPriceChart({
               <Bar
                 yAxisId="carbon"
                 dataKey="carbon"
-                name="Carbon Intensity (gCO2/kWh)"
+                name="Carbon Intensity (gCO₂/kWh)"
                 radius={[4, 4, 0, 0]}
               >
                 {data.map((entry, i) => (
@@ -95,7 +95,7 @@ export default function DashboardCarbonPriceChart({
               <Bar
                 yAxisId="price"
                 dataKey="price"
-                name="Electricity Price (c/kWh)"
+                name="Electricity Price (¢/kWh)"
                 fill="#93c5fd"
                 radius={[4, 4, 0, 0]}
                 barSize={8}
