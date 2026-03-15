@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { aiRoasts } from "@/data/mockData";
+import { aiRoasts } from "@/data/Data";
 
 export default function AIRoastBanner() {
   const roast = useMemo(() => aiRoasts[Math.floor(Math.random() * aiRoasts.length)], []);

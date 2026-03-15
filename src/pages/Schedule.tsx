@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { appliances } from "@/data/mockData";
+import { appliances } from "@/data/Data";
 import { useForecast24h } from "@/hooks/useForecast24h";
 import {
   commitTask,
@@ -421,12 +421,7 @@ export default function Schedule() {
                   {r.roast}
                 </p>
 
-                <Button
-                  variant="greenOutline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => commitScheduledTask(r)}
-                >
+                <Button variant="greenOutline" size="sm" className="mt-3">
                   ✅ Add to Calendar
                 </Button>
               </CardContent>
