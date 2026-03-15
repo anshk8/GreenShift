@@ -30,8 +30,8 @@ const ForecastTooltip = ({ active, payload }: any) => {
   return (
     <div className="bg-card border border-border rounded-xl p-3 shadow-lg text-sm">
       <p className="font-semibold">{d.label}</p>
-      <p>Predicted carbon: {d.carbon?.toFixed(1)} gCO2/kWh</p>
-      <p>Estimated price: {d.price?.toFixed(1)}c/kWh</p>
+      <p>Predicted carbon: {d.carbon?.toFixed(1)} gCO₂/kWh</p>
+      <p>Estimated price: {d.price?.toFixed(1)} ¢/kWh</p>
       <p>{d.price_period}</p>
     </div>
   );
@@ -64,7 +64,7 @@ export default function ForecastCarbonPriceChart({
                 dataKey="carbon"
                 stroke="#16a34a"
                 strokeWidth={2}
-                name="Carbon (gCO2/kWh)"
+                name="Carbon (gCO₂/kWh)"
                 dot={false}
               />
               <Line
@@ -73,7 +73,7 @@ export default function ForecastCarbonPriceChart({
                 dataKey="price"
                 stroke="#3b82f6"
                 strokeWidth={2}
-                name="Price (c/kWh)"
+                name="Price (¢/kWh)"
                 dot={false}
               />
             </LineChart>
